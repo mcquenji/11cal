@@ -71,18 +71,19 @@ h1, h2, h3, p { margin: 0; }
 /* Hero: a desktop with its taskbar */
 .desktop {
   position: relative;
-  min-height: 850px;
+  height: 100vh;
+  min-height: 640px;
   overflow: hidden;
   background: linear-gradient(150deg, #0E7F8E 0%, var(--sea) 34%, var(--deep) 100%);
   color: #FFF;
 }
 /* Starts where the text column ends */
-.wallpaper { position: absolute; left: calc(max(40px, 50% - 580px) + 570px); top: -70px; height: 1080px; width: auto; }
+.wallpaper { position: absolute; left: calc(max(40px, 50% - 580px) + 570px); top: -8%; height: 127%; width: auto; }
 .pitch { position: relative; max-width: 1240px; margin: 0 auto; padding: 56px 40px 0; }
 .brand { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 20px; }
 .brand img { width: 40px; height: 40px; }
 h1 {
-  margin-top: 118px;
+  margin-top: clamp(72px, 13.9vh, 220px);
   max-width: 8.6em;
   font: 600 clamp(44px, 6.1vw, 80px)/1.02 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   letter-spacing: -.025em;
@@ -138,11 +139,12 @@ h1 {
 .open .hint { visibility: hidden; }
 
 /* The flyout slides out from under the taskbar, like the real one */
-.stage { position: absolute; right: 12px; bottom: 48px; width: 336px; height: 790px; overflow: hidden; pointer-events: none; }
+.stage { position: absolute; right: 12px; bottom: 48px; width: 336px; height: calc(100% - 48px); max-height: 790px; overflow: hidden; pointer-events: none; }
 .flyout {
   position: absolute;
   inset: auto 0 12px 0;
-  height: 738px;
+  height: calc(100% - 24px);
+  max-height: 738px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--fly-line);
@@ -202,11 +204,11 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12
 footer nav { display: flex; gap: 24px; }
 
 @media (max-width: 1000px) {
-  .desktop { min-height: 0; padding-bottom: 860px; }
+  .desktop { height: auto; min-height: 0; padding-bottom: 860px; }
   .wallpaper { top: auto; bottom: -110px; height: 1000px; left: calc(50% - 400px); }
   .pitch { padding: 32px 24px 0; }
   h1 { margin-top: 56px; }
-  .stage { right: 50%; transform: translateX(50%); width: min(336px, calc(100% - 24px)); }
+  .stage { right: 50%; transform: translateX(50%); width: min(336px, calc(100% - 24px)); height: 790px; }
   main { padding: 0 24px; }
   section { grid-template-columns: 1fr; padding-top: 72px; }
 }
