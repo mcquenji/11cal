@@ -40,8 +40,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          $first = if (git tag --list 'v*') { @() } else { @('--first-release') }
-          npx --yes commit-and-tag-version@12 @first
+          npx --yes commit-and-tag-version@12
           if ($LASTEXITCODE -ne 0) { exit 1 }
           "version=$((Get-Content version.txt -Raw).Trim())" >> $env:GITHUB_OUTPUT
 
@@ -62,3 +61,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $v = '${{ steps.version.outputs.version }}'
           dotnet vpk upload github --repoUrl $env:REPO --token $env:GH_TOKEN --outputDir artifacts/releases --publish --releaseName "11cal $v" --tag "v$v"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The newest section of the changelog without its heading, which is the name of the release already.
+          ((Get-Content CHANGELOG.md -Raw) -split '(?m)^##+ (?=\[?\d)')[1] -replace '^.*\n' | Set-Content notes.md
+          gh release edit "v$v" --notes-file notes.md
