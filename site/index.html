@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11cal</title>
+<meta name="description" content="Replaces the calendar in the Windows 11 taskbar with one that shows your agenda from iCloud, Google, Outlook and CalDAV.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="canonical" href="https://11cal.mcquenji.dev/">
+<meta property="og:title" content="11cal">
+<meta property="og:description" content="Click the clock, see your day. A calendar with your agenda for the Windows 11 taskbar.">
+<meta property="og:url" content="https://11cal.mcquenji.dev/">
+<meta property="og:image" content="https://11cal.mcquenji.dev/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0A5F7D">
+<style>
+:root {
+  color-scheme: light dark;
+  --deep: #07394C;
+  --sea: #0A5F7D;
+  --foam: #A9EBDD;
+  --amber: #FFB83D;
+  --page: #F1F7F7;
+  --ink: #0B2A35;
+  --soft: #47636D;
+  --line: #C9DBDD;
+  --link: #0A5F7D;
+  /* the flyout, in the colours of the Windows ones */
+  --acrylic: rgba(238, 243, 247, .82);
+  --layer: rgba(255, 255, 255, .42);
+  --fly-text: #1B1B1B;
+  --fly-soft: #5D5D5D;
+  --fly-dim: #8C9296;
+  --fly-line: rgba(0, 0, 0, .09);
+  --fly-hover: rgba(0, 0, 0, .05);
+  --today: #0A5F7D;
+  --on-today: #FFF;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #08202A;
+    --ink: #E8F4F4;
+    --soft: #A3BEC4;
+    --line: #1F4351;
+    --link: #7FDCCB;
+    --acrylic: rgba(32, 36, 40, .78);
+    --layer: rgba(255, 255, 255, .035);
+    --fly-text: #FFF;
+    --fly-soft: #C5C9CC;
+    --fly-dim: #858B8F;
+    --fly-line: rgba(255, 255, 255, .09);
+    --fly-hover: rgba(255, 255, 255, .07);
+    --today: #7FDCCB;
+    --on-today: #06222C;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 17px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+a { color: var(--link); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+h1, h2, h3, p { margin: 0; }
+
+/* Hero: a desktop with its taskbar */
+.desktop {
+  position: relative;
+  min-height: 850px;
+  overflow: hidden;
+  background: linear-gradient(150deg, #0E7F8E 0%, var(--sea) 34%, var(--deep) 100%);
+  color: #FFF;
+}
+/* Starts where the text column ends */
+.wallpaper { position: absolute; left: calc(max(40px, 50% - 580px) + 570px); top: -70px; height: 1080px; width: auto; }
+.pitch { position: relative; max-width: 1240px; margin: 0 auto; padding: 56px 40px 0; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 20px; }
+.brand img { width: 40px; height: 40px; }
+h1 {
+  margin-top: 118px;
+  max-width: 8.6em;
+  font: 600 clamp(44px, 6.1vw, 80px)/1.02 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.lead { margin-top: 26px; max-width: 29em; font-size: 20px; line-height: 1.5; color: #DDF3F1; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; margin-top: 34px; }
+.download {
+  padding: 13px 24px;
+  border-radius: 6px;
+  background: var(--amber);
+  color: #2B1B00;
+  font-weight: 600;
+  text-decoration: none;
+}
+.download:hover { background: #FFC75F; }
+.get a:not(.download) { color: #FFF; }
+.fine { margin-top: 16px; font-size: 15px; color: #B9DEDD; }
+
+.taskbar {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  height: 48px;
+  padding-right: 12px;
+  background: var(--acrylic);
+  backdrop-filter: blur(40px) saturate(1.5);
+  border-top: 1px solid var(--fly-line);
+  color: var(--fly-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+.tray { display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+.tray svg, .bell svg { width: 16px; height: 16px; display: block; }
+.clock { margin: 4px 0; padding: 0 8px; border-radius: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.clock:hover, .clock[aria-expanded=true] { background: var(--fly-hover); }
+.clock span { display: block; }
+.bell { display: flex; align-items: center; padding: 0 4px 0 8px; }
+.hint {
+  position: absolute;
+  right: 18px;
+  bottom: 62px;
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: var(--amber);
+  color: #2B1B00;
+  font-size: 14px;
+  font-weight: 600;
+}
+.hint::after { content: ""; position: absolute; right: 52px; bottom: -6px; border: 6px solid transparent; border-top-color: var(--amber); border-bottom: 0; }
+.open .hint { visibility: hidden; }
+
+/* The flyout slides out from under the taskbar, like the real one */
+.stage { position: absolute; right: 12px; bottom: 48px; width: 336px; height: 790px; overflow: hidden; pointer-events: none; }
+.flyout {
+  position: absolute;
+  inset: auto 0 12px 0;
+  height: 738px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fly-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--acrylic);
+  backdrop-filter: blur(50px) saturate(1.6);
+  color: var(--fly-text);
+  font: 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  transform: translateY(105%);
+  visibility: hidden;
+  transition: transform .15s cubic-bezier(.7, 0, 1, .5), visibility 0s .15s;
+}
+.open .flyout { transform: none; visibility: visible; pointer-events: auto; transition: transform .32s cubic-bezier(0, 0, 0, 1); }
+.bar { flex: none; display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 16px; }
+.bar small { font-size: 12px; color: var(--fly-soft); }
+.bar button { border-radius: 4px; padding: 4px 6px; margin-left: -6px; }
+.bar button:hover, .nav:hover { background: var(--fly-hover); }
+.month { flex: none; padding: 6px 4px 8px; background: var(--layer); border-block: 1px solid var(--fly-line); }
+.month header { display: flex; align-items: center; height: 44px; padding: 0 12px; font-weight: 600; }
+.month header span { flex: 1; }
+.nav { width: 40px; height: 32px; border-radius: 4px; font-size: 9px; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; }
+.days b { font-size: 12px; font-weight: 600; line-height: 38px; }
+.day { position: relative; width: 40px; height: 40px; margin: 1px; border-radius: 50%; }
+.day:hover { background: var(--fly-hover); }
+.day.out { color: var(--fly-dim); }
+.day.today { background: var(--today); color: var(--on-today); }
+.day[aria-pressed=true]:not(.today) { box-shadow: inset 0 0 0 1px var(--today); }
+.dots { position: absolute; inset: auto 0 5px; display: flex; justify-content: center; gap: 2px; }
+.dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--c); }
+.agenda { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 10px; background: var(--layer); border-bottom: 1px solid var(--fly-line); scrollbar-width: thin; }
+.agenda h3 { padding: 12px 4px 6px; font-size: 14px; font-weight: 600; }
+.event { position: relative; padding: 5px 0 5px 18px; }
+.event::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 4px; border-radius: 2px; background: var(--c); }
+.event.past { opacity: .55; }
+.event small { display: block; font-size: 12px; line-height: 16px; color: var(--fly-soft); }
+.event em { font-style: normal; color: var(--today); margin-right: 6px; }
+
+/* Below the desktop */
+main { max-width: 1240px; margin: 0 auto; padding: 0 40px; }
+section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 32px 64px; padding: 96px 0 0; }
+h2 { font: 600 34px/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.015em; text-wrap: balance; }
+section p { color: var(--soft); max-width: 36em; }
+dl { margin: 0; }
+dl div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4px 24px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+dl div:first-child { padding-top: 6px; }
+dt { font-weight: 600; }
+dd { margin: 0; color: var(--soft); }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 34px 48px; }
+h3 { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+ol { margin: 0; padding-left: 1.3em; color: var(--soft); max-width: 38em; }
+ol li { padding: 0 0 14px 8px; }
+ol li::marker { color: var(--ink); font-weight: 600; }
+kbd { font: inherit; font-size: .88em; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-top: 104px; padding: 26px 0 40px; border-top: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+footer nav { display: flex; gap: 24px; }
+
+@media (max-width: 1000px) {
+  .desktop { min-height: 0; padding-bottom: 860px; }
+  .wallpaper { top: auto; bottom: -110px; height: 1000px; left: calc(50% - 400px); }
+  .pitch { padding: 32px 24px 0; }
+  h1 { margin-top: 56px; }
+  .stage { right: 50%; transform: translateX(50%); width: min(336px, calc(100% - 24px)); }
+  main { padding: 0 24px; }
+  section { grid-template-columns: 1fr; padding-top: 72px; }
+}
+@media (max-width: 560px) {
+  .lead { font-size: 18px; }
+  .facts, dl div { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flyout, .open .flyout { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="desktop" id="desktop">
+  <svg class="wallpaper" viewBox="0 0 200 230" aria-hidden="true">
+    <defs>
+      <linearGradient id="w1" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="230"><stop offset="0" stop-color="#CFF7EE"/><stop offset=".5" stop-color="#3CC9B8"/><stop offset="1" stop-color="#0B6F87"/></linearGradient>
+      <linearGradient id="w2" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="230"><stop offset="0" stop-color="#FFE08A"/><stop offset=".5" stop-color="#FFA51F"/><stop offset="1" stop-color="#D9542B"/></linearGradient>
+    </defs>
+    <g fill="none" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M26 82 L68 36 V260" stroke="url(#w1)"/>
+      <path d="M112 82 L154 36 V260" stroke="url(#w2)"/>
+    </g>
+  </svg>
+
+  <div class="pitch">
+    <div class="brand"><img src="favicon.svg" alt="">11cal</div>
+    <h1>Click the clock, see your day.</h1>
+    <p class="lead">11cal replaces the calendar in the Windows 11 taskbar with one that shows what you have planned.</p>
+    <div class="get">
+      <a class="download" href="https://github.com/mcquenji/11cal/releases/latest/download/McQuenji.11cal-win-Setup.exe">Download for Windows</a>
+      <a href="https://github.com/mcquenji/11cal">Source on GitHub</a>
+    </div>
+    <p class="fine">Free, for Windows 11 on 64-bit PCs. 92 MB.</p>
+  </div>
+
+  <div class="stage">
+    <div class="flyout" id="flyout" role="group" aria-label="Preview of the 11cal calendar">
+      <div class="bar"><button id="date" title="Go to today"></button></div>
+      <div class="month">
+        <header><span id="title" aria-live="polite"></span>
+          <button class="nav" id="prev" aria-label="Previous month">▲</button>
+          <button class="nav" id="next" aria-label="Next month">▼</button></header>
+        <div class="days" id="days"></div>
+      </div>
+      <div class="agenda" id="agenda" tabindex="0" aria-label="Agenda"></div>
+      <div class="bar"><small id="synced"></small></div>
+    </div>
+  </div>
+
+  <div class="hint" aria-hidden="true">Click the clock</div>
+  <div class="taskbar">
+    <div class="tray" aria-hidden="true">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.5 6.5a9.2 9.2 0 0 1 13 0M3.8 8.9a6 6 0 0 1 8.4 0M6 11.2a2.9 2.9 0 0 1 4 0"/><circle cx="8" cy="13" r=".6" fill="currentColor"/></svg>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6v4h2.6L8 13V3L4.600 6zM10.500 6a3 3 0 0 1 0 4M12.400 4a5.700 5.700 0 0 1 0 8"/></svg>
+    </div>
+    <button class="clock" id="clock" aria-expanded="false" aria-controls="flyout"><span id="time"></span><span id="day"></span></button>
+    <div class="bell" aria-hidden="true">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.500h10L12 9V6.500a4 4 0 0 0-8 0V9zM6.500 13.500a1.600 1.600 0 0 0 3 0"/></svg>
+    </div>
+  </div>
+</div>
+
+<main>
+  <section>
+    <h2>Connect the calendars you already have</h2>
+    <dl>
+      <div><dt>iCloud</dt><dd>Your Apple Account email and an app-specific password</dd></div>
+      <div><dt>Google Calendar</dt><dd>The secret iCal address from your calendar’s settings</dd></div>
+      <div><dt>Outlook.com</dt><dd>The ICS link of your published calendar</dd></div>
+      <div><dt>Nextcloud, Fastmail and other CalDAV servers</dt><dd>Server address, user name and password</dd></div>
+      <div><dt>Holidays, timetables, sports</dt><dd>Any link to an .ics or webcal calendar</dd></div>
+    </dl>
+  </section>
+
+  <section>
+    <h2>What it does on your PC</h2>
+    <div class="facts">
+      <div><h3>It reminds you</h3><p>At the times set in your calendar, a Windows notification lets you snooze, dismiss or join the online meeting.</p></div>
+      <div><h3>It only reads</h3><p>11cal shows your events. It never adds, changes or deletes one.</p></div>
+      <div><h3>Your passwords stay with you</h3><p>They are kept in the Windows Credential Manager and sent only to your calendar’s server. There is no 11cal account and no tracking.</p></div>
+      <div><h3>Windows stays as it is</h3><p>Quit 11cal and the clock opens the original calendar again. <kbd>Win</kbd> + <kbd>N</kbd> opens it at any time, with focus sessions and notifications.</p></div>
+      <div><h3>It keeps itself up to date</h3><p>New versions download in the background and install while the calendar is closed.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Install it</h2>
+    <ol>
+      <li>Download and open the installer. It is not signed yet, so Windows may warn you about an unknown app. Choose “More info”, then “Run anyway”.</li>
+      <li>Add your calendars in the window that opens.</li>
+      <li>Turn on “Start with Windows”, so the clock opens 11cal from now on.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <span>Made by McQuenji. Not affiliated with Microsoft, Apple or Google.</span>
+    <nav><a href="https://github.com/mcquenji/11cal/releases">Release notes</a><a href="https://github.com/mcquenji/11cal/issues">Report a problem</a></nav>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const locale = navigator.language || 'en';
+const format = options => new Intl.DateTimeFormat(locale, options);
+const clockText = format({ hour: '2-digit', minute: '2-digit' });
+const WORK = '#0A84FF', PRIVATE = '#FF2D55', FAMILY = '#34C759';
+
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const daysBetween = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / 864e5);
+const at = (d, h, m = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);
+
+// Sample events around the visitor's own today, so the preview always looks current.
+function eventsOn(day) {
+  const offset = daysBetween(new Date(), day), weekday = day.getDay(), list = [];
+  const add = (color, title, from, to, place) => list.push({ color, title, from, to, place });
+  if (offset === 0) {
+    const now = new Date(), start = new Date(now - 25 * 6e4);
+    start.setMinutes(Math.floor(start.getMinutes() / 5) * 5, 0, 0);
+    add(FAMILY, 'Anna’s birthday');
+    if (now.getHours() >= 9) add(PRIVATE, 'Morning run', at(day, 7), at(day, 7, 45));
+    add(WORK, 'Design review', start, new Date(+start + 60 * 6e4), 'Room 2');
+    if (now.getHours() < 18) add(PRIVATE, 'Climbing with Jonas', at(day, 19), at(day, 21), 'Boulder hall');
+  } else {
+    if (weekday === 1) add(WORK, 'Weekly planning', at(day, 9, 30), at(day, 10, 15));
+    if (offset === 1) add(PRIVATE, 'Dentist', at(day, 14), at(day, 14, 30), 'Dr. Huber');
+    if (weekday === 4) add(WORK, 'Sync', at(day, 11), at(day, 11, 30));
+    if (offset >= 3 && offset <= 5) add(FAMILY, 'Trip to the lake');
+    if (weekday === 0 && day.getDate() < 15) add(FAMILY, 'Lunch with grandparents', at(day, 12), at(day, 14));
+    if (day.getDate() === 21) add(PRIVATE, 'Concert', at(day, 20), at(day, 22, 30));
+  }
+  return list;
+}
+
+let selected = startOfDay(new Date()), shown = new Date(selected.getFullYear(), selected.getMonth(), 1);
+const firstWeekday = (() => {
+  try { const l = new Intl.Locale(locale); return (l.getWeekInfo?.() ?? l.weekInfo).firstDay % 7; } catch { return 1; }
+})();
+
+function element(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function drawMonth() {
+  $('title').textContent = format({ month: 'long', year: 'numeric' }).format(shown);
+  const first = addDays(shown, -((shown.getDay() - firstWeekday + 7) % 7));
+  const cells = [];
+  for (let i = 0; i < 7; i++) cells.push(element('b', '', format({ weekday: 'short' }).format(addDays(first, i)).slice(0, 2)));
+  for (let i = 0; i < 42; i++) {
+    const day = addDays(first, i), cell = element('button', 'day', day.getDate());
+    const today = daysBetween(new Date(), day) === 0;
+    cell.classList.toggle('out', day.getMonth() !== shown.getMonth());
+    cell.classList.toggle('today', today);
+    if (today) cell.setAttribute('aria-current', 'date');
+    cell.setAttribute('aria-pressed', daysBetween(selected, day) === 0);
+    cell.setAttribute('aria-label', format({ dateStyle: 'full' }).format(day));
+    const dots = element('span', 'dots');
+    for (const color of new Set(eventsOn(day).map(e => e.color))) dots.append(Object.assign(element('i'), { style: `--c:${color}` }));
+    cell.append(dots);
+    cell.onclick = () => { selected = day; drawMonth(); drawAgenda(); $('days').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); };
+    cells.push(cell);
+  }
+  $('days').replaceChildren(...cells);
+}
+
+function drawAgenda() {
+  const now = new Date(), parts = [];
+  for (let i = 0; i < 14; i++) {
+    const day = addDays(selected, i), events = eventsOn(day), offset = daysBetween(now, day);
+    if (!events.length && i) continue;
+    parts.push(element('h3', '', offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : format({ weekday: 'long', day: 'numeric', month: 'long' }).format(day)));
+    if (!events.length) parts.push(element('p', '', 'No events'));
+    for (const e of events) {
+      const row = element('div', 'event', e.title), when = element('small');
+      row.style.setProperty('--c', e.color);
+      row.classList.toggle('past', !!e.to && e.to < now);
+      if (e.from && e.from <= now && now < e.to) when.append(element('em', '', 'Now'));
+      when.append(e.from ? `${clockText.format(e.from)} – ${clockText.format(e.to)}` : 'All day');
+      row.append(when);
+      if (e.place) row.append(element('small', '', e.place));
+      parts.push(row);
+    }
+  }
+  $('agenda').replaceChildren(...parts);
+  $('agenda').scrollTop = 0;
+}
+
+function goToToday() {
+  selected = startOfDay(new Date());
+  shown = new Date(selected.getFullYear(), selected.getMonth(), 1);
+  drawMonth();
+  drawAgenda();
+}
+
+function toggle(open) {
+  if (open) goToToday();
+  $('desktop').classList.toggle('open', open);
+  $('clock').setAttribute('aria-expanded', open);
+}
+
+function tick() {
+  const now = new Date();
+  $('time').textContent = clockText.format(now);
+  $('day').textContent = format({ day: '2-digit', month: '2-digit', year: 'numeric' }).format(now);
+}
+
+const turn = n => { shown = new Date(shown.getFullYear(), shown.getMonth() + n, 1); drawMonth(); };
+$('prev').onclick = () => turn(-1);
+$('next').onclick = () => turn(1);
+$('date').onclick = goToToday;
+$('date').textContent = format({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+$('synced').textContent = `Synced at ${clockText.format(new Date())}`;
+$('clock').onclick = () => toggle(!$('desktop').classList.contains('open'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') toggle(false); });
+tick();
+setInterval(tick, 1000);
+setTimeout(() => toggle(true), 500);
+</script>
+</body>
+</html>

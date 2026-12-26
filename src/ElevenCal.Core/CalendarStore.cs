@@ -1,0 +1,75 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ElevenCal.Core;
+
+public sealed class AppData
+{
+    public List<Account> Accounts { get; init; } = [];
+    public bool IsMonthCollapsed { get; set; }
+    public bool ShowReminders { get; set; } = true;
+
+    /// <summary>Reminders due before this were shown, or came too late. See <see cref="ReminderSchedule"/>.</summary>
+    public DateTimeOffset? RemindersSince { get; set; }
+
+    /// <summary>Reminders shown after <see cref="RemindersSince"/>, with the local time they were due.</summary>
+    public Dictionary<string, DateTime> ShownReminders { get; init; } = [];
+}
+
+/// <summary>Keeps accounts and the last downloaded events on disk, so the agenda is there at once and offline.</summary>
+public sealed class CalendarStore
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private readonly string _folder;
+
+    public CalendarStore(string folder)
+    {
+        _folder = folder;
+        Directory.CreateDirectory(folder);
+        Data = ReadFile<AppData>(DataPath) ?? new AppData();
+    }
+
+    public AppData Data { get; }
+
+    private string DataPath => Path.Combine(_folder, "accounts.json");
+
+    public void Save() => WriteFile(DataPath, Data);
+
+    public List<string> ReadEvents(Guid calendarId) => ReadFile<List<string>>(EventsPath(calendarId)) ?? [];
+
+    public void WriteEvents(Guid calendarId, List<string> documents) => WriteFile(EventsPath(calendarId), documents);
+
+    public void DeleteEvents(Guid calendarId) => File.Delete(EventsPath(calendarId));
+
+    private string EventsPath(Guid calendarId) => Path.Combine(_folder, $"events-{calendarId:N}.json");
+
+    private static T? ReadFile<T>(string path) where T : class
+    {
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return JsonSerializer.Deserialize<T>(stream, Json);
+        }
+        catch (JsonException)
+        {
+            // Keep the unreadable file for inspection instead of overwriting it on the next save.
+            File.Move(path, path + ".damaged", overwrite: true);
+            return null;
+        }
+    }
+
+    private static void WriteFile<T>(string path, T value)
+    {
+        var temporary = path + ".tmp";
+        using (var stream = File.Create(temporary))
+            JsonSerializer.Serialize(stream, value, Json);
+        File.Move(temporary, path, overwrite: true);
+    }
+}

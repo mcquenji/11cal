@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ElevenCal.AddAccountDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Add account"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnConnectClick"
+    PrimaryButtonText="Connect"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="420" Spacing="12">
+        <InfoBar x:Name="ErrorBar" IsClosable="False" Severity="Error" />
+        <ComboBox
+            x:Name="ProviderBox"
+            HorizontalAlignment="Stretch"
+            DisplayMemberPath="Name"
+            Header="Calendar"
+            SelectionChanged="OnProviderChanged" />
+
+        <StackPanel>
+            <TextBlock
+                x:Name="HelpText"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+            <HyperlinkButton x:Name="HelpLink" Margin="-11,0,0,0" />
+        </StackPanel>
+
+        <TextBox
+            x:Name="AddressBox"
+            IsSpellCheckEnabled="False"
+            TextChanged="OnInputChanged" />
+        <TextBox
+            x:Name="UserBox"
+            IsSpellCheckEnabled="False"
+            TextChanged="OnInputChanged" />
+        <PasswordBox x:Name="SecretBox" PasswordChanged="OnSecretChanged" />
+        <TextBox x:Name="NameBox" Header="Name (optional)" />
+
+        <InfoBar
+            x:Name="InsecureBar"
+            IsClosable="False"
+            Message="This address uses http, so your password can be read by others on the network."
+            Severity="Warning" />
+        <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />
+    </StackPanel>
+</ContentDialog>
