@@ -330,25 +330,25 @@ footer nav { display: flex; gap: 24px; }
         <p>All your calendars side by side, with search and any date you need.</p>
       </div>
       <div class="views" role="tablist" aria-label="Views of the calendar">
-        <button role="tab" id="day-tab" aria-controls="day" aria-selected="false" tabindex="-1">Day</button>
-        <button role="tab" id="week-tab" aria-controls="week" aria-selected="true">Week</button>
-        <button role="tab" id="month-tab" aria-controls="month" aria-selected="false" tabindex="-1">Month</button>
+        <button role="tab" id="day-view-tab" aria-controls="day-view" aria-selected="false" tabindex="-1">Day</button>
+        <button role="tab" id="week-view-tab" aria-controls="week-view" aria-selected="true">Week</button>
+        <button role="tab" id="month-view-tab" aria-controls="month-view" aria-selected="false" tabindex="-1">Month</button>
         <button role="tab" id="agenda-view-tab" aria-controls="agenda-view" aria-selected="false" tabindex="-1">Agenda</button>
       </div>
     </header>
-    <div role="tabpanel" id="day" aria-labelledby="day-tab" hidden><picture>
+    <div role="tabpanel" id="day-view" aria-labelledby="day-view-tab" hidden><picture>
       <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/day-narrow-dark.webp" width="916" height="1396">
       <source media="(max-width: 560px)" srcset="pictures/day-narrow-light.webp" width="916" height="1396">
       <source media="(prefers-color-scheme: dark)" srcset="pictures/day-dark.webp">
       <img src="pictures/day-light.webp" width="2356" height="1516" loading="lazy" alt="The calendar window with the events of one day, hour by hour">
     </picture></div>
-    <div role="tabpanel" id="week" aria-labelledby="week-tab"><picture>
+    <div role="tabpanel" id="week-view" aria-labelledby="week-view-tab"><picture>
       <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/week-narrow-dark.webp" width="916" height="1396">
       <source media="(max-width: 560px)" srcset="pictures/week-narrow-light.webp" width="916" height="1396">
       <source media="(prefers-color-scheme: dark)" srcset="pictures/week-dark.webp">
       <img src="pictures/week-light.webp" width="2356" height="1516" loading="lazy" alt="The calendar window with a week of work, personal and family events in different colours">
     </picture></div>
-    <div role="tabpanel" id="month" aria-labelledby="month-tab" hidden><picture>
+    <div role="tabpanel" id="month-view" aria-labelledby="month-view-tab" hidden><picture>
       <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/month-narrow-dark.webp" width="916" height="1396">
       <source media="(max-width: 560px)" srcset="pictures/month-narrow-light.webp" width="916" height="1396">
       <source media="(prefers-color-scheme: dark)" srcset="pictures/month-dark.webp">
