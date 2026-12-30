@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.4](https://github.com/mcquenji/11cal/compare/v0.1.3...v0.1.4) (2026-12-30)
+
+
+### Features
+
+* add, change and drag events, open .ics files and keep calendars on this PC ([aca622c](https://github.com/mcquenji/11cal/commit/aca622cc46ca670e916da9495dd2ec26a6ac20a6))
+
+
+### Documentation
+
+* **site:** mention adding events and calendar files ([7bbb0e1](https://github.com/mcquenji/11cal/commit/7bbb0e1d779137aec1c9e43133ef877642b46bd2))
+
 ## [0.1.3](https://github.com/mcquenji/11cal/compare/v0.1.2...v0.1.3) (2026-12-30)
 
 
