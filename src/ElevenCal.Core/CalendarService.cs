@@ -7,7 +7,7 @@ namespace ElevenCal.Core;
 /// Owns the accounts and their events. Call it from one thread (the UI thread): network and parsing run in the
 /// background, but state only changes on the calling context.
 /// </summary>
-public sealed class CalendarService(CalendarStore store, ISecretStore secrets, TimeProvider time)
+public sealed partial class CalendarService(CalendarStore store, ISecretStore secrets, TimeProvider time)
 {
     private static readonly Uri ICloudServer = new("https://caldav.icloud.com/");
     private static readonly string[] Palette = ["#0078D4", "#C239B3", "#107C10", "#D83B01", "#8764B8", "#038387"];
@@ -87,7 +87,7 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
 
     /// <summary>Whether the events of these days have been downloaded. Hidden calendars do not count.</summary>
     public bool IsLoaded(DateOnly from, DateOnly to) => Accounts
-        .Where(a => a.Kind != AccountKind.IcsLink)
+        .Where(a => a.Kind is not (AccountKind.IcsLink or AccountKind.Local))
         .SelectMany(a => a.Calendars)
         .Where(c => c.IsVisible)
         .All(c => Covers(c, from, to));
@@ -124,11 +124,18 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
     {
         foreach (var calendar in Accounts.SelectMany(a => a.Calendars).ToList())
         {
-            var before = _events.GetValueOrDefault(calendar.Id);
-            var events = await Task.Run(() => Parse(calendar.Id, store.ReadEvents(calendar.Id)));
-            // A sync may have brought something newer, or the account may be gone.
-            if (ReferenceEquals(before, _events.GetValueOrDefault(calendar.Id)) && FindCalendar(calendar.Id) is not null)
-                _events[calendar.Id] = events;
+            // The account may be removed in the meantime.
+            while (FindCalendar(calendar.Id) is not null)
+            {
+                var before = _events.GetValueOrDefault(calendar.Id);
+                var events = await Task.Run(() => Parse(calendar.Id, store.ReadEvents(calendar.Id)));
+                // A sync or a change may have brought something newer. Then read that.
+                if (!ReferenceEquals(before, _events.GetValueOrDefault(calendar.Id)))
+                    continue;
+                if (FindCalendar(calendar.Id) is not null)
+                    _events[calendar.Id] = events;
+                break;
+            }
         }
 
         Changed?.Invoke();
@@ -241,10 +248,11 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
 
     private async Task SyncAccountAsync(Account account)
     {
+        if (account.Kind == AccountKind.Local)
+            return;
         try
         {
-            var secret = secrets.Read(account.Id)
-                ?? throw new CalendarException("The saved password is missing. Remove the account and add it again.");
+            var secret = SecretOf(account);
             if (account.Kind == AccountKind.IcsLink)
                 await SyncIcsLinkAsync(account, new Uri(secret));
             else
@@ -260,6 +268,9 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
             _errors[account.Id] = "Sync failed: " + e.Message;
         }
     }
+
+    private string SecretOf(Account account) => secrets.Read(account.Id)
+        ?? throw new CalendarException("The saved password is missing. Remove the account and add it again.");
 
     private async Task SyncIcsLinkAsync(Account account, Uri url)
     {
@@ -284,17 +295,29 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
             var isComplete = Covers(calendar, _extendedFrom ?? DateOnly.MaxValue, _extendedTo ?? DateOnly.MinValue);
             if (tag is not null && tag == calendar.ChangeTag && isComplete && !IsStale(calendar))
                 continue;
-            await StoreAsync(account, calendar, await client.FetchEventsAsync(calendar.Url!, from, to), tag, from, to);
+
+            // An event that is changed here in the meantime can be missing in the answer, so ask again.
+            int edits;
+            do
+            {
+                await EditsAsync();
+                edits = _edits;
+            }
+            while (!await StoreAsync(account, calendar, await client.FetchEventsAsync(calendar.Url!, from, to), tag, from, to, edits));
         }
     }
 
-    private async Task StoreAsync(
-        Account account, CalendarSource calendar, List<EventResource> resources, string? tag, DateOnly? from, DateOnly? to)
+    /// <param name="edits">The number of <see cref="_edits"/> before the download began, null where nothing can be edited.</param>
+    /// <returns>False if the events were edited since, so that what was downloaded is outdated.</returns>
+    private async Task<bool> StoreAsync(
+        Account account, CalendarSource calendar, List<EventResource> resources, string? tag, DateOnly? from, DateOnly? to, int? edits = null)
     {
         var events = await Task.Run(() => Parse(calendar.Id, resources));
         // The account may have been removed while its events were on the way.
         if (!store.Data.Accounts.Contains(account))
-            return;
+            return true;
+        if (edits is { } number && number != _edits)
+            return false;
 
         store.WriteEvents(calendar.Id, resources);
         calendar.ChangeTag = tag;
@@ -303,6 +326,7 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
         calendar.FetchedAt = time.GetUtcNow();
         _events[calendar.Id] = events;
         Changed?.Invoke();
+        return true;
     }
 
     /// <summary>Takes over calendars that were added, renamed, recoloured or deleted on the server.</summary>
@@ -320,11 +344,12 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
             {
                 known.Name = item.Name;
                 known.Color = item.Color ?? known.Color;
+                known.CanEdit = item.CanEdit;
             }
             else
             {
                 var color = item.Color ?? NextColor(account.Calendars.Count);
-                account.Calendars.Add(new CalendarSource { Url = item.Url, Name = item.Name, Color = color });
+                account.Calendars.Add(new CalendarSource { Url = item.Url, Name = item.Name, Color = color, CanEdit = item.CanEdit });
             }
         }
     }
@@ -342,8 +367,8 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
     private bool IsStale(CalendarSource calendar) =>
         calendar.FetchedAt is not { } fetched || time.GetUtcNow() - fetched > MaxCacheAge;
 
-    private IReadOnlyList<EventOccurrence> Parse(Guid calendarId, List<EventResource> resources) =>
-        IcsReader.Read(resources.Select(r => r.Text), calendarId, RangeStart, RangeEnd, time.LocalTimeZone);
+    private IReadOnlyList<EventOccurrence> Parse(Guid calendarId, IEnumerable<EventResource> resources) =>
+        IcsReader.Read(resources, calendarId, RangeStart, RangeEnd, time.LocalTimeZone);
 
     private string NextColor(int offset = 0) => Palette[(Accounts.Sum(a => a.Calendars.Count) + offset) % Palette.Length];
 

@@ -12,6 +12,18 @@ public sealed class AppData
     public WindowPlacement? Window { get; set; }
     public bool ShowReminders { get; set; } = true;
 
+    /// <summary>The calendar chosen for new events, null for the one used last.</summary>
+    public Guid? DefaultCalendar { get; set; }
+
+    /// <summary>The calendar that got the last new event.</summary>
+    public Guid? LastCalendar { get; set; }
+
+    /// <summary>How long a new event takes.</summary>
+    public int DefaultMinutes { get; set; } = 60;
+
+    /// <summary>How many minutes before a new event a reminder comes, null for none.</summary>
+    public int? DefaultReminder { get; set; } = 15;
+
     /// <summary>Reminders due before this were shown, or came too late. See <see cref="ReminderSchedule"/>.</summary>
     public DateTimeOffset? RemindersSince { get; set; }
 
@@ -55,6 +67,25 @@ public sealed class CalendarStore
 
     public void DeleteEvents(Guid calendarId) => File.Delete(EventsPath(calendarId));
 
+    /// <summary>
+    /// Deletes everything that can be downloaded again. The calendars that exist only on this PC stay, for the case that
+    /// the app is installed again.
+    /// </summary>
+    public void DeleteDownloads()
+    {
+        Data.Accounts.RemoveAll(a => a.Kind != AccountKind.Local);
+        if (Data.Accounts.Count == 0)
+        {
+            Directory.Delete(_folder, recursive: true);
+            return;
+        }
+
+        Save();
+        var kept = Data.Accounts.SelectMany(a => a.Calendars).Select(c => EventsPath(c.Id)).Append(DataPath).ToHashSet();
+        foreach (var file in Directory.GetFiles(_folder).Where(f => !kept.Contains(f)))
+            File.Delete(file);
+    }
+
     private string EventsPath(Guid calendarId) => Path.Combine(_folder, $"events-{calendarId:N}.json");
 
     private static T? ReadFile<T>(string path) where T : class
@@ -63,7 +94,8 @@ public sealed class CalendarStore
             return null;
         try
         {
-            using var stream = File.OpenRead(path);
+            // Does not stand in the way of a change that replaces the file at the same time.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             return JsonSerializer.Deserialize<T>(stream, Json);
         }
         catch (JsonException)

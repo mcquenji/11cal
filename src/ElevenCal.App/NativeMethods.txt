@@ -24,6 +24,7 @@ MonitorFromPoint
 MonitorFromWindow
 PostThreadMessage
 RegisterApplicationRestart
+SHChangeNotify
 SendInput
 SetForegroundWindow
 SetTimer

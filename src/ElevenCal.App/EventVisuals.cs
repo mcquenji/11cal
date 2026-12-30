@@ -21,6 +21,15 @@ public sealed record CalendarContent(
     ElementTheme Theme)
 {
     public DateOnly Today => DateOnly.FromDateTime(Now);
+
+    /// <summary>Whether an event can be moved with the mouse.</summary>
+    public Func<EventOccurrence, bool> CanEdit { get; init; } = _ => false;
+
+    /// <summary>Whether a click on an empty place adds an event.</summary>
+    public bool CanCreate { get; init; }
+
+    /// <summary>The calendar of an event that is drawn with the mouse.</summary>
+    public Guid NewEventsIn { get; init; }
 }
 
 /// <summary>Draws events as buttons in the colour of their calendar.</summary>
@@ -29,7 +38,13 @@ internal static class EventVisuals
     /// <summary>Height of a line of text in a block.</summary>
     private const double LineHeight = 16;
 
+    /// <summary>At least the height of an event on a line of its own.</summary>
+    private const double LongHeight = 24;
+
     private const string VideoGlyph = "";
+
+    /// <summary>Stands for the calendar of events that are not added yet. They are striped and have a dashed outline.</summary>
+    public static readonly Guid PreviewCalendar = Guid.Empty;
 
     private static readonly AccessibilitySettings Accessibility = new();
 
@@ -74,14 +89,14 @@ internal static class EventVisuals
             BorderBrush = new SolidColorBrush(ColorOf(e, content)),
             Background = Fill(e, content, 0.2),
             Content = text,
-        }, e, content);
+        }, height, e, content);
     }
 
     /// <summary>An event on a line of its own. Long ones are a bar, others get a dot and their time.</summary>
     public static Button Line(EventBar bar, bool showTime, CalendarContent content)
     {
         var e = bar.Event;
-        var title = new TextBlock { FontSize = 12, Text = e.Title, TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new TextBlock { FontSize = 12, Text = e.Title, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         if (CalendarLayout.IsBar(e))
         {
             var (left, right) = (bar.StartsBefore ? 0 : 4, bar.EndsAfter ? 0 : 4);
@@ -92,10 +107,10 @@ internal static class EventVisuals
                 Content = title,
                 Margin = new Thickness(bar.StartsBefore ? 0 : 3, 0, bar.EndsAfter ? 0 : 3, 0),
                 CornerRadius = new CornerRadius(left, right, right, left),
-            }, e, content);
+            }, LongHeight, e, content);
         }
 
-        var line = new Grid { ColumnSpacing = 6 };
+        var line = new Grid { ColumnSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition());
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -109,13 +124,26 @@ internal static class EventVisuals
             line.Children.Add(time);
         }
 
-        return Finish(new Button { Style = Style("EventLineStyle"), Content = line, Margin = new Thickness(3, 0, 3, 0) }, e, content);
+        return Finish(new Button { Style = Style("EventLineStyle"), Content = line, Margin = new Thickness(3, 0, 3, 0) }, LongHeight, e, content);
     }
 
-    private static Button Finish(Button button, EventOccurrence e, CalendarContent content)
+    private static Button Finish(Button button, double height, EventOccurrence e, CalendarContent content)
     {
         var when = AgendaText.When(e, e.FirstDay, CultureInfo.CurrentCulture);
         button.Tag = e;
+        if (e.CalendarId == PreviewCalendar)
+        {
+            button.Style = Style("PreviewStyle");
+            button.BorderBrush = new SolidColorBrush(ColorOf(e, content));
+            button.Background = Fill(e, content, 0.12);
+            var stripes = Stripes(height, button.BorderBrush);
+            var text = (FrameworkElement)button.Content;
+            button.Content = null;
+            text.Margin = new Thickness(8, text.VerticalAlignment == VerticalAlignment.Center ? 0 : 2, 3, 0);
+            button.Content = new Grid { Children = { stripes, text } };
+            button.IsHitTestVisible = button.IsTabStop = false;
+        }
+
         button.Opacity = IsPast(e, content.Now) ? 0.6 : 1;
         AutomationProperties.SetName(button, string.Join(", ", new[]
         {
@@ -127,6 +155,29 @@ internal static class EventVisuals
 
     private static Windows.UI.Color ColorOf(EventOccurrence e, CalendarContent content) =>
         Colors.Parse(content.FindCalendar(e.CalendarId)?.Color ?? "#808080");
+
+    /// <summary>
+    /// Slanted lines over a whole button. They are a line that goes back and forth and turns outside of the visible part,
+    /// because a gradient that repeats makes everything around it pale.
+    /// </summary>
+    private static Canvas Stripes(double height, Brush brush)
+    {
+        const double distance = 9;
+        const double widest = 1600;
+        var (top, bottom) = (-distance, height + distance);
+        var points = new PointCollection();
+        for (var x = 0.0; x < widest + bottom; x += 2 * distance)
+        {
+            points.Add(new(x - top, top));
+            points.Add(new(x - bottom, bottom));
+            points.Add(new(x - bottom + distance, bottom));
+            points.Add(new(x - top + distance, top));
+        }
+
+        var stripes = new Canvas { IsHitTestVisible = false };
+        stripes.Children.Add(new Polyline { Points = points, Stroke = brush, StrokeThickness = 2.5, Opacity = 0.28 });
+        return stripes;
+    }
 
     /// <summary>A tint of the calendar's colour. It is opaque, because events can lie on top of each other.</summary>
     private static SolidColorBrush Fill(EventOccurrence e, CalendarContent content, double strength)

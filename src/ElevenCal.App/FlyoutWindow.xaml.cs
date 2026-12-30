@@ -27,7 +27,7 @@ public sealed partial class FlyoutWindow : Window
     // Sizes of the Windows calendar flyout, in effective pixels.
     private const int PanelWidth = 336;
     private const int ScreenMargin = 12;
-    private const int AgendaHeight = 380;
+    private const int AgendaHeight = 432;
 
     /// <summary>How many days the agenda looks ahead from the selected one.</summary>
     private const int DaysAhead = 30;
@@ -232,6 +232,7 @@ public sealed partial class FlyoutWindow : Window
             MarkDay(item, day);
 
         var hasAccounts = _calendars.Accounts.Count > 0;
+        QuickPanel.Visibility = hasAccounts ? Visibility.Visible : Visibility.Collapsed;
         WelcomePanel.Visibility = hasAccounts ? Visibility.Collapsed : Visibility.Visible;
         AgendaList.Visibility = hasAccounts ? Visibility.Visible : Visibility.Collapsed;
 
@@ -249,7 +250,7 @@ public sealed partial class FlyoutWindow : Window
         var status = SyncStatus.Of(_calendars);
         StatusText.Text = status.Text;
         ToolTipService.SetToolTip(StatusText, status.Details);
-        SyncButton.IsEnabled = !_calendars.IsSyncing && _calendars.Accounts.Count > 0;
+        SyncButton.IsEnabled = status.CanSync;
     }
 
     private void OnDayItemChanging(CalendarView sender, CalendarViewDayItemChangingEventArgs args)
@@ -283,6 +284,8 @@ public sealed partial class FlyoutWindow : Window
     private void ShowToday()
     {
         _selected = _calendars.Today;
+        _added = null;
+        ShowQuickAdd();
         Month.SelectedDates.Clear();
         Month.DisplayMode = CalendarViewDisplayMode.Month;
         Month.SetDisplayDate(new DateTimeOffset(_selected.ToDateTime(new TimeOnly(12, 0))));
@@ -298,6 +301,7 @@ public sealed partial class FlyoutWindow : Window
             return;
         _selected = DateOnly.FromDateTime(args.AddedDates[0].LocalDateTime);
         Refresh();
+        ShowQuickAdd();
         _ = _calendars.ExtendAsync(_selected, _selected.AddDays(DaysAhead));
     }
 

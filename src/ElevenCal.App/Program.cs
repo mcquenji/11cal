@@ -16,6 +16,9 @@ public static class Program
     /// <summary>Set when a reminder was clicked, followed by the link of its event.</summary>
     public const string CalendarArgument = "--calendar";
 
+    /// <summary>Followed by the path of a calendar file, which Windows sets when one is opened with this app.</summary>
+    public const string OpenArgument = "--open";
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -46,7 +49,7 @@ public static class Program
         {
             var dispatcher = DispatcherQueue.GetForCurrentThread();
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(dispatcher));
-            var app = new App(string.Join(' ', args));
+            var app = new App(Environment.CommandLine);
             instance.Activated += (_, e) =>
             {
                 // Holds the whole command line, starting with the path of the program.

@@ -4,7 +4,9 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
+using Windows.Storage;
 using Windows.System;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -41,6 +43,7 @@ public sealed partial class MainWindow : Window
         Pages.Children.Add(_settings);
 
         AddShortcuts();
+        AcceptFiles();
         Place();
         Root.SizeChanged += (_, e) => SearchBox.Width = Math.Clamp(e.NewSize.Width * 0.34, 160, 420);
         AppWindow.Closing += (_, _) => RememberPlace();
@@ -85,6 +88,13 @@ public sealed partial class MainWindow : Window
 
     public void ShowSettings() => ShowPage(settings: true);
 
+    /// <summary>Asks which events of a file to add.</summary>
+    public void OpenFile(string path)
+    {
+        ShowPage(settings: false);
+        _ = _calendar.OpenFileAsync(path);
+    }
+
     private void ShowPage(bool settings)
     {
         _settings.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
@@ -119,6 +129,8 @@ public sealed partial class MainWindow : Window
         Add(VirtualKey.Left, VirtualKeyModifiers.Control, () => isTurning() && Do(() => _calendar.Step(-1)));
         Add(VirtualKey.Right, VirtualKeyModifiers.Control, () => isTurning() && Do(() => _calendar.Step(1)));
         Add(VirtualKey.T, VirtualKeyModifiers.Control, () => isCalendar() && Do(_calendar.GoToToday));
+        Add(VirtualKey.N, VirtualKeyModifiers.Control, () => isCalendar() && Do(_calendar.NewEvent));
+        Add(VirtualKey.Z, VirtualKeyModifiers.Control, () => isTurning() && Do(_calendar.Undo));
         Add(VirtualKey.F, VirtualKeyModifiers.Control, () => isCalendar() && SearchBox.Focus(FocusState.Keyboard));
         Add(VirtualKey.E, VirtualKeyModifiers.Control, () => isCalendar() && SearchBox.Focus(FocusState.Keyboard));
         Add(VirtualKey.F5, VirtualKeyModifiers.None, () => Do(_calendar.Sync));
@@ -128,8 +140,8 @@ public sealed partial class MainWindow : Window
         {
             if (!isCalendar())
                 return GoBack();
-            if (SearchBox.Text.Length == 0)
-                return false;
+            if (SearchBox.Text.Length == 0 || _calendar.IsDragging)
+                return _calendar.Escape();
             SearchBox.Text = "";
             FocusPage();
             return true;
@@ -162,6 +174,27 @@ public sealed partial class MainWindow : Window
             action();
             return true;
         }
+    }
+
+    /// <summary>Calendar files can be dropped on the window.</summary>
+    private void AcceptFiles()
+    {
+        Root.AllowDrop = true;
+        Root.DragOver += (_, e) =>
+        {
+            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+                return;
+            e.AcceptedOperation = DataPackageOperation.Copy;
+            e.DragUIOverride.Caption = "Add events";
+        };
+        Root.Drop += async (_, e) =>
+        {
+            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+                return;
+            var items = await e.DataView.GetStorageItemsAsync();
+            if (items.OfType<StorageFile>().FirstOrDefault() is { } file)
+                OpenFile(file.Path);
+        };
     }
 
     /// <summary>Opens where the window was closed, or in the middle of the screen when that place is gone.</summary>

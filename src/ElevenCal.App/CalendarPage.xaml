@@ -66,16 +66,30 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button
+                x:Name="NewButton"
+                Margin="0,0,4,0"
+                AutomationProperties.Name="New event"
+                Click="OnNewClick"
+                Style="{StaticResource AccentButtonStyle}"
+                ToolTipService.ToolTip="New event (Ctrl+N)">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="14" Glyph="&#xE710;" />
+                    <TextBlock x:Name="NewText" Text="New event" />
+                </StackPanel>
+            </Button>
+            <Button
+                Grid.Column="1"
                 Click="OnTodayClick"
                 Content="Today"
                 ToolTipService.ToolTip="Go to today (Ctrl+T)" />
             <Button
                 x:Name="BackButton"
-                Grid.Column="1"
+                Grid.Column="2"
                 Margin="4,0,0,0"
                 Click="OnPreviousClick"
                 Style="{StaticResource IconButtonStyle}">
@@ -83,14 +97,14 @@
             </Button>
             <Button
                 x:Name="ForwardButton"
-                Grid.Column="2"
+                Grid.Column="3"
                 Click="OnNextClick"
                 Style="{StaticResource IconButtonStyle}">
                 <FontIcon FontSize="12" Glyph="&#xE76C;" />
             </Button>
             <TextBlock
                 x:Name="TitleText"
-                Grid.Column="3"
+                Grid.Column="4"
                 Margin="8,0,8,2"
                 VerticalAlignment="Center"
                 AutomationProperties.HeadingLevel="Level1"
@@ -100,13 +114,13 @@
                 TextWrapping="NoWrap" />
             <SelectorBar
                 x:Name="ModeBar"
-                Grid.Column="4"
+                Grid.Column="5"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="View"
                 SelectionChanged="OnModeSelected" />
             <DropDownButton
                 x:Name="ModeButton"
-                Grid.Column="4"
+                Grid.Column="5"
                 AutomationProperties.Name="View"
                 Visibility="Collapsed">
                 <DropDownButton.Flyout>
@@ -135,7 +149,19 @@
                     <ScrollViewer>
                         <StackPanel>
                             <local:MiniMonth x:Name="Mini" />
-                            <StackPanel x:Name="CalendarsPanel" Margin="8,12,0,8" />
+                            <StackPanel x:Name="CalendarsPanel" Margin="8,12,0,0" />
+                            <Button
+                                Margin="0,8"
+                                Padding="8,6"
+                                AutomationProperties.Name="Add events from a file"
+                                Click="OnFileClick"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                ToolTipService.ToolTip="Add the events of an .ics file to one of your calendars">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <FontIcon FontSize="16" Glyph="&#xE8E5;" />
+                                    <TextBlock Text="Add events from a file" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </ScrollViewer>
                     <StackPanel x:Name="MeetingsPanel" Grid.Row="1" Spacing="8" />
@@ -182,6 +208,15 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="ViewsColumn" Width="*" />
+                        <ColumnDefinition x:Name="ImportColumn" Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border
+                        x:Name="ImportHost"
+                        Grid.RowSpan="2"
+                        Grid.Column="1"
+                        Visibility="Collapsed" />
                     <InfoBar
                         x:Name="LoadBar"
                         Margin="12"
@@ -285,8 +320,61 @@
                                 Click="OnAddAccountClick"
                                 Content="Add account"
                                 Style="{StaticResource AccentButtonStyle}" />
+                            <HyperlinkButton
+                                Margin="0,-4,0,0"
+                                HorizontalAlignment="Center"
+                                Click="OnLocalClick"
+                                Content="Keep events only on this PC" />
                         </StackPanel>
                     </Grid>
+                    <Border
+                        x:Name="NoticeBar"
+                        Grid.Row="1"
+                        Margin="16,16,16,20"
+                        Padding="16,6,6,6"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Bottom"
+                        Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Visibility="Collapsed">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                x:Name="NoticeIcon"
+                                FontSize="16"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Glyph="&#xE783;" />
+                            <TextBlock
+                                x:Name="NoticeText"
+                                Grid.Column="1"
+                                MaxWidth="480"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                AutomationProperties.LiveSetting="Polite"
+                                TextWrapping="Wrap" />
+                            <Button
+                                x:Name="UndoButton"
+                                Grid.Column="2"
+                                Click="OnUndoClick"
+                                Content="Undo"
+                                ToolTipService.ToolTip="Undo (Ctrl+Z)" />
+                            <Button
+                                Grid.Column="3"
+                                AutomationProperties.Name="Close"
+                                Click="OnNoticeCloseClick"
+                                Style="{StaticResource IconButtonStyle}"
+                                ToolTipService.ToolTip="Close">
+                                <FontIcon FontSize="12" Glyph="&#xE711;" />
+                            </Button>
+                        </Grid>
+                    </Border>
                     <ProgressBar
                         x:Name="LoadProgress"
                         Grid.RowSpan="2"

@@ -148,6 +148,33 @@
         </Setter>
     </Style>
 
+    <!-- An event from a file that is not added yet. -->
+    <Style x:Key="PreviewStyle" BasedOn="{StaticResource EventBlockStyle}" TargetType="Button">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter Content="{TemplateBinding Content}" />
+                        <Rectangle
+                            RadiusX="4"
+                            RadiusY="4"
+                            Stroke="{TemplateBinding BorderBrush}"
+                            StrokeDashArray="3,2"
+                            StrokeThickness="1.5" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Days that an event is dragged to. -->
+    <Style x:Key="DropStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Opacity" Value="0.22" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Margin" Value="2" />
+    </Style>
+
     <!-- Day numbers in the month and in the small month of the sidebar. -->
     <Style x:Key="DayButtonStyle" BasedOn="{StaticResource SubtleButtonStyle}" TargetType="Button">
         <Setter Property="MinWidth" Value="0" />

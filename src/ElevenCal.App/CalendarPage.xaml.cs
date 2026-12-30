@@ -17,6 +17,9 @@ public sealed partial class CalendarPage : UserControl
     /// <summary>Below this width the names of the views do not fit next to the title.</summary>
     private const double ModeBarWidth = 880;
 
+    /// <summary>Below this width the title needs the place of the words "New event".</summary>
+    private const double NewTextWidth = 620;
+
     private const int MaxResults = 100;
 
     private static readonly (CalendarMode Mode, string Name, string Page)[] Modes =
@@ -65,6 +68,7 @@ public sealed partial class CalendarPage : UserControl
         MonthView.Scrolled += Step;
         Hours.EventClicked += ShowDetails;
         MonthView.EventClicked += ShowDetails;
+        HandleEditing();
         SizeChanged += (_, _) => Fit();
         ActualThemeChanged += (_, _) =>
         {
@@ -93,6 +97,7 @@ public sealed partial class CalendarPage : UserControl
     public void Close()
     {
         _clock.Stop();
+        _noticeTimer!.Stop();
         _calendars.Changed -= Refresh;
     }
 
@@ -213,7 +218,7 @@ public sealed partial class CalendarPage : UserControl
         var status = SyncStatus.Of(_calendars);
         StatusText.Text = status.Text;
         ToolTipService.SetToolTip(StatusText, status.Details);
-        SyncButton.IsEnabled = !_calendars.IsSyncing && _calendars.Accounts.Count > 0;
+        SyncButton.IsEnabled = status.CanSync;
         Mini.Show(_period, _calendars.Today);
 
         var isMissing = _query.Length == 0 && !_calendars.IsLoaded(_period.From, _period.To);
@@ -221,18 +226,19 @@ public sealed partial class CalendarPage : UserControl
         LoadBar.Visibility = Show(isMissing && !_calendars.IsSyncing);
 
         // Replacing the events would pull the details off the one they belong to. They are refreshed after it closes.
-        if (_details is null)
+        if (_details is null && !IsDragging)
             RefreshEvents();
     }
 
     private void RefreshEvents()
     {
         var now = DateTime.Now;
-        var hasAccounts = _calendars.Accounts.Count > 0;
+        var hasAccounts = _calendars.Accounts.Count > 0 || _import is not null;
         var isList = hasAccounts && (_query.Length > 0 || _period.Mode == CalendarMode.Agenda);
         var isMonth = hasAccounts && !isList && _period.Mode == CalendarMode.Month;
         var isHours = hasAccounts && !isList && !isMonth;
         WelcomePanel.Visibility = Show(!hasAccounts);
+        NewButton.Visibility = Show(hasAccounts);
         Hours.Visibility = Show(isHours);
         MonthView.Visibility = Show(isMonth);
 
@@ -257,11 +263,18 @@ public sealed partial class CalendarPage : UserControl
             return;
         }
 
-        var events = _calendars.EventsBetween(_period.From, _period.To);
-        var keys = events.Select(e => (object)(e with { Reminders = [] }, _calendars.FindCalendar(e.CalendarId)?.Color, EventVisuals.IsPast(e, now)));
-        if (!IsNew([(_period, _calendars.Today, ActualTheme), .. keys]))
+        var events = _calendars.EventsBetween(_period.From, _period.To).Where(e => _import?.Replaces(e) != true).Concat(Previews()).ToList();
+        var keys = events.Select(e => (object)(
+            e with { Reminders = [] }, FindCalendar(e.CalendarId)?.Color, _calendars.CanEdit(e), EventVisuals.IsPast(e, now)));
+        var newEventsIn = _calendars.DefaultCalendar?.Id ?? EventVisuals.PreviewCalendar;
+        if (!IsNew([(_period, _calendars.Today, ActualTheme, newEventsIn, _import is null), .. keys]))
             return;
-        var content = new CalendarContent(_period, events, _calendars.FindCalendar, now, ActualTheme);
+        var content = new CalendarContent(_period, events, FindCalendar, now, ActualTheme)
+        {
+            CanEdit = _calendars.CanEdit,
+            CanCreate = _import is null,
+            NewEventsIn = newEventsIn,
+        };
         if (isMonth)
             MonthView.Show(content);
         else
@@ -310,7 +323,7 @@ public sealed partial class CalendarPage : UserControl
     {
         // Rebuilding would drop the keyboard focus, so only do it when the list looks different.
         var state = string.Join('|', _calendars.Accounts.Select(a =>
-            $"{a.Name}{_calendars.ErrorOf(a)}{string.Join(',', a.Calendars.Select(c => $"{c.Id}{c.Name}{c.Color}"))}"));
+            $"{a.Name}{_calendars.ErrorOf(a)}{string.Join(',', a.Calendars.Select(c => $"{c.Id}{c.Name}{c.Color}{c.CanEdit}"))}"));
         if (state != _shownCalendars)
         {
             _shownCalendars = state;
@@ -350,15 +363,28 @@ public sealed partial class CalendarPage : UserControl
 
     private void AddCalendar(CalendarSource calendar)
     {
+        var line = new Grid { ColumnSpacing = 6 };
+        line.ColumnDefinitions.Add(new ColumnDefinition());
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.Children.Add(new TextBlock { Text = calendar.Name, TextTrimming = TextTrimming.CharacterEllipsis });
         var box = new CheckBox
         {
-            Content = new TextBlock { Text = calendar.Name, TextTrimming = TextTrimming.CharacterEllipsis },
+            Content = line,
             MinWidth = 0,
             MinHeight = 32,
             HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetName(box, calendar.Name);
         ToolTipService.SetToolTip(box, calendar.Name);
+        if (!calendar.CanEdit)
+        {
+            var isLocked = new FontIcon { Glyph = "\uE72E", FontSize = 12, Opacity = 0.6, Margin = new Thickness(0, 0, 10, 0) };
+            Grid.SetColumn(isLocked, 1);
+            line.Children.Add(isLocked);
+            AutomationProperties.SetName(box, calendar.Name + ", read-only");
+            ToolTipService.SetToolTip(box, calendar.Name + " (read-only)");
+        }
 
         var color = Colors.Parse(calendar.Color);
         var isBright = ((0.299 * color.R) + (0.587 * color.G) + (0.114 * color.B)) > 170;
@@ -418,9 +444,11 @@ public sealed partial class CalendarPage : UserControl
     private void ShowDetails(EventOccurrence e, FrameworkElement anchor)
     {
         Action? show = _query.Length > 0 ? () => ShowEvent(e) : null;
+        var actions = new EventActions(
+            place => _ = ChangeAsync(e, place), () => _ = DuplicateAsync(e), place => _ = DeleteAsync(e, place));
         var details = new Flyout
         {
-            Content = new EventDetails(e, _calendars, show),
+            Content = new EventDetails(e, _calendars, actions, show),
             FlyoutPresenterStyle = EventVisuals.Style("PopupStyle"),
             ShouldConstrainToRootBounds = true,
             Placement = anchor == Views
@@ -440,7 +468,8 @@ public sealed partial class CalendarPage : UserControl
 
     private void Fit()
     {
-        var isWide = ActualWidth >= SidebarWidth;
+        // The events of a file need the place more than the sidebar.
+        var isWide = ActualWidth >= SidebarWidth + (_import is null ? 0 : ImportWidth);
         var mode = isWide ? SplitViewDisplayMode.Inline : SplitViewDisplayMode.Overlay;
         if (Split.DisplayMode != mode || !IsLoaded)
         {
@@ -453,6 +482,15 @@ public sealed partial class CalendarPage : UserControl
             : (Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"];
         ModeBar.Visibility = Show(ActualWidth >= ModeBarWidth);
         ModeButton.Visibility = Show(ActualWidth < ModeBarWidth);
+        // Without room for its name the button is only a plus.
+        NewText.Visibility = Show(ActualWidth >= NewTextWidth);
+
+        // Next to the calendar, or instead of it where there is no room for both.
+        ImportHost.Visibility = Show(_import is not null);
+        var isAlone = _import is not null && ActualWidth < ImportWidth * 2;
+        ViewsColumn.Width = isAlone ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        ImportColumn.Width = isAlone ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        ImportHost.Width = isAlone ? double.NaN : ImportWidth;
     }
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
@@ -482,5 +520,5 @@ public sealed partial class CalendarPage : UserControl
     private void OnSettingsClick(object sender, RoutedEventArgs e) => _showSettings();
 
     private async void OnAddAccountClick(object sender, RoutedEventArgs e) =>
-        await new AddAccountDialog(_calendars) { XamlRoot = XamlRoot }.ShowAsync();
+        await Dialogs.ShowAsync(new AddAccountDialog(_calendars), this);
 }

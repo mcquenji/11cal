@@ -125,6 +125,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="49" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="49" />
         </Grid.RowDefinitions>
@@ -169,9 +170,46 @@
                 SelectionMode="Single" />
         </Border>
 
+        <!-- New event in one line -->
+        <StackPanel
+            x:Name="QuickPanel"
+            Grid.Row="2"
+            Padding="12,10"
+            Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,1,0,0">
+            <TextBox
+                x:Name="QuickBox"
+                AutomationProperties.Name="Add event"
+                KeyDown="OnQuickKeyDown"
+                PlaceholderText="Add event, e.g. Lunch Fri 12:30"
+                TextChanged="OnQuickChanged" />
+            <Grid
+                x:Name="QuickLine"
+                Margin="0,6,0,0"
+                ColumnSpacing="8"
+                Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="QuickText"
+                    VerticalAlignment="Center"
+                    AutomationProperties.LiveSetting="Polite"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextWrapping="Wrap" />
+                <Button
+                    x:Name="QuickButton"
+                    Grid.Column="1"
+                    Click="OnQuickClick" />
+            </Grid>
+        </StackPanel>
+
         <!-- Agenda -->
         <Grid
-            Grid.Row="2"
+            Grid.Row="3"
             Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}"
             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
             BorderThickness="0,1,0,1">
@@ -244,7 +282,7 @@
         </Grid>
 
         <!-- Footer -->
-        <Grid Grid.Row="3" Padding="16,0,8,0">
+        <Grid Grid.Row="4" Padding="16,0,8,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

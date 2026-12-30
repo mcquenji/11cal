@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ElevenCal.ImportPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ElevenCal">
+
+    <Grid BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ListView
+            x:Name="EventsList"
+            Padding="8,0,8,12"
+            AutomationProperties.Name="Events in the file"
+            SelectionChanged="OnSelectionChanged"
+            SelectionMode="Multiple">
+            <ListView.Header>
+                <StackPanel Padding="8,16,8,4">
+                    <TextBlock
+                        AutomationProperties.HeadingLevel="Level2"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Text="Add events from a file" />
+                    <Grid Margin="0,4,0,0" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon
+                            FontSize="14"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Glyph="&#xE8A5;" />
+                        <TextBlock
+                            x:Name="FileText"
+                            Grid.Column="1"
+                            Style="{StaticResource QuietTextStyle}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                    <TextBlock
+                        Margin="0,20,0,6"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Text="Which calendar?" />
+                    <StackPanel x:Name="ChoicesPanel" />
+                    <TextBlock
+                        x:Name="KnownText"
+                        Margin="0,8,0,0"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        TextWrapping="Wrap" />
+                    <CheckBox
+                        x:Name="AllBox"
+                        Margin="4,16,0,0"
+                        Click="OnAllClick">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Events" />
+                    </CheckBox>
+                </StackPanel>
+            </ListView.Header>
+            <ListView.ItemContainerStyle>
+                <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="12,6" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:ImportItem">
+                    <StackPanel>
+                        <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Style="{StaticResource QuietTextStyle}"
+                            Text="{x:Bind When}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <StackPanel
+            Grid.Row="1"
+            Padding="16,12,16,16"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,1,0,0"
+            Spacing="8">
+            <InfoBar x:Name="ErrorBar" IsClosable="False" Severity="Error" />
+            <StackPanel x:Name="ProgressPanel" Spacing="4" Visibility="Collapsed">
+                <TextBlock x:Name="ProgressText" Style="{StaticResource QuietTextStyle}" />
+                <ProgressBar x:Name="Progress" AutomationProperties.Name="Adding events" />
+            </StackPanel>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button
+                    x:Name="AddButton"
+                    HorizontalAlignment="Stretch"
+                    Click="OnAddClick"
+                    Style="{StaticResource AccentButtonStyle}" />
+                <Button
+                    x:Name="CancelButton"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    Click="OnCancelClick"
+                    Content="Cancel" />
+            </Grid>
+        </StackPanel>
+    </Grid>
+</UserControl>

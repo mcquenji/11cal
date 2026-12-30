@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ElevenCal.CalendarChooser"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ElevenCal">
+
+    <ComboBox
+        x:Name="Box"
+        HorizontalAlignment="Stretch"
+        AutomationProperties.Name="Calendar"
+        SelectionChanged="OnSelectionChanged"
+        ToolTipService.ToolTip="Calendar">
+        <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="local:CalendarChoice">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse
+                        Width="12"
+                        Height="12"
+                        VerticalAlignment="Center"
+                        Fill="{x:Bind Brush}" />
+                    <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis">
+                        <Run Text="{x:Bind Name}" /><Run Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Account}" />
+                    </TextBlock>
+                </Grid>
+            </DataTemplate>
+        </ComboBox.ItemTemplate>
+    </ComboBox>
+</UserControl>

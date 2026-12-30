@@ -46,6 +46,7 @@ public sealed partial class TimeGrid : UserControl
         Content = root;
         AutomationProperties.SetName(_hourScroller, "Hours");
         _hourScroller.SizeChanged += (_, _) => ScrollToStart();
+        HandleDragging();
     }
 
     public event Action<EventOccurrence, FrameworkElement>? EventClicked;
@@ -55,6 +56,8 @@ public sealed partial class TimeGrid : UserControl
     public void Show(CalendarContent content)
     {
         var period = content.Period;
+        EndDrag();
+        _content = content;
         _buttons.Clear();
         foreach (var grid in new[] { _heads, _bars, _hours })
         {

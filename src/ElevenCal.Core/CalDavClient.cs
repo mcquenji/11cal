@@ -7,9 +7,9 @@ using System.Xml.Linq;
 
 namespace ElevenCal.Core;
 
-public sealed record RemoteCalendar(Uri Url, string Name, string? Color, string? ChangeTag);
+public sealed record RemoteCalendar(Uri Url, string Name, string? Color, string? ChangeTag, bool CanEdit);
 
-/// <summary>Read-only CalDAV client (RFC 4791): finds a user's calendars and downloads their events.</summary>
+/// <summary>CalDAV client (RFC 4791): finds a user's calendars, downloads their events and saves changed ones.</summary>
 public sealed class CalDavClient : IDisposable
 {
     private static readonly XNamespace Dav = "DAV:";
@@ -74,7 +74,7 @@ public sealed class CalDavClient : IDisposable
         {
             var resources = await PropFindAsync(home, 1, cancel,
                 Dav + "resourcetype", Dav + "displayname", Dav + "sync-token", CalendarServer + "getctag",
-                Apple + "calendar-color", Cal + "supported-calendar-component-set");
+                Apple + "calendar-color", Cal + "supported-calendar-component-set", Dav + "current-user-privilege-set");
             foreach (var resource in resources.Where(r => IsCalendar(r) && HoldsEvents(r)))
             {
                 string? Text(XName name) => resource.Props.Element(name)?.Value.Trim() is { Length: > 0 } text ? text : null;
@@ -82,7 +82,8 @@ public sealed class CalDavClient : IDisposable
                     resource.Url,
                     Text(Dav + "displayname") ?? Uri.UnescapeDataString(resource.Url.Segments[^1].Trim('/')),
                     IcsReader.NormalizeColor(Text(Apple + "calendar-color")),
-                    Text(CalendarServer + "getctag") ?? Text(Dav + "sync-token")));
+                    Text(CalendarServer + "getctag") ?? Text(Dav + "sync-token"),
+                    CanWrite(resource)));
             }
         }
 
@@ -108,6 +109,74 @@ public sealed class CalDavClient : IDisposable
             .ToList();
     }
 
+    /// <summary>Saves an event.</summary>
+    /// <param name="before">The version that this one replaces, null for a new event.</param>
+    /// <returns>The event as the server keeps it, which can differ from what it was given.</returns>
+    /// <exception cref="ConflictException">The event is not what it was, or it exists already.</exception>
+    public async Task<EventResource> SaveEventAsync(Uri url, string text, EventResource? before, CancellationToken cancel = default)
+    {
+        using var response = await WriteAsync(HttpMethod.Put, url, before, cancel, () => new StringContent(text, Encoding.UTF8, "text/calendar"));
+        // Without a version the server changed something, so only it knows how the event looks now.
+        return response.Headers.ETag is { IsWeak: false } tag
+            ? new EventResource(text, url, tag.ToString())
+            : await FetchEventAsync(url, cancel) ?? new EventResource(text, url);
+    }
+
+    /// <summary>Deletes an event. One that is gone already counts as deleted.</summary>
+    /// <exception cref="ConflictException">The event was changed since.</exception>
+    public async Task DeleteEventAsync(EventResource e, CancellationToken cancel = default)
+    {
+        try
+        {
+            (await WriteAsync(HttpMethod.Delete, e.Url!, e, cancel)).Dispose();
+        }
+        catch (CalendarException error) when (error.InnerException is HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone })
+        {
+        }
+    }
+
+    private async Task<EventResource?> FetchEventAsync(Uri url, CancellationToken cancel)
+    {
+        try
+        {
+            using var response = await FollowAsync(HttpMethod.Get, url, cancel);
+            return new EventResource(await response.Content.ReadAsStringAsync(cancel), url, response.Headers.ETag?.ToString());
+        }
+        catch (CalendarException)
+        {
+            // It was saved, which is what counts. The next sync brings the rest.
+            return null;
+        }
+    }
+
+    private async Task<HttpResponseMessage> WriteAsync(
+        HttpMethod method, Uri url, EventResource? before, CancellationToken cancel, Func<HttpContent>? content = null)
+    {
+        try
+        {
+            return await FollowAsync(method, url, cancel, content, request =>
+            {
+                if (before is null)
+                    request.Headers.Add("If-None-Match", "*");
+                else if (before.ETag is { } tag)
+                    // Some proxies mark the version as weak, and servers do not accept that back.
+                    request.Headers.TryAddWithoutValidation("If-Match", tag.StartsWith("W/", StringComparison.Ordinal) ? tag[2..] : tag);
+            });
+        }
+        catch (CalendarException e) when (e.InnerException is HttpRequestException { StatusCode: { } status })
+        {
+            throw status switch
+            {
+                HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict => new ConflictException(e),
+                HttpStatusCode.NotFound or HttpStatusCode.Gone when method == HttpMethod.Put => new ConflictException(e),
+                HttpStatusCode.Forbidden or HttpStatusCode.MethodNotAllowed =>
+                    new CalendarException($"{url.Host} does not allow this change. The calendar or the event may belong to someone else.", e.InnerException),
+                HttpStatusCode.InsufficientStorage => new CalendarException($"There is no space left on {url.Host}.", e.InnerException),
+                _ => e,
+            };
+        }
+    }
+
     private Task<List<Resource>> PropFindAsync(Uri url, int depth, CancellationToken cancel, params XName[] props) =>
         SendAsync(new HttpMethod("PROPFIND"), url, depth,
             new XElement(Dav + "propfind", new XElement(Dav + "prop", props.Select(p => new XElement(p)))), cancel);
@@ -115,7 +184,10 @@ public sealed class CalDavClient : IDisposable
     private async Task<List<Resource>> SendAsync(HttpMethod method, Uri url, int depth, XElement body, CancellationToken cancel)
     {
         body.Add(new XAttribute(XNamespace.Xmlns + "d", Dav.NamespaceName), new XAttribute(XNamespace.Xmlns + "c", Cal.NamespaceName));
-        using var response = await FollowAsync(method, url, depth, body.ToString(SaveOptions.DisableFormatting), cancel);
+        var text = body.ToString(SaveOptions.DisableFormatting);
+        using var response = await FollowAsync(method, url, cancel,
+            () => new StringContent(text, Encoding.UTF8, "application/xml"),
+            request => request.Headers.Add("Depth", depth.ToString(CultureInfo.InvariantCulture)));
         // Relative links belong to where the answer came from.
         var origin = response.RequestMessage?.RequestUri ?? url;
 
@@ -143,12 +215,13 @@ public sealed class CalDavClient : IDisposable
     }
 
     /// <summary>Follows redirects with the password, which <see cref="ScopedCredentials"/> still keeps from foreign servers.</summary>
-    private async Task<HttpResponseMessage> FollowAsync(HttpMethod method, Uri url, int depth, string body, CancellationToken cancel)
+    private async Task<HttpResponseMessage> FollowAsync(
+        HttpMethod method, Uri url, CancellationToken cancel, Func<HttpContent>? content = null, Action<HttpRequestMessage>? prepare = null)
     {
         for (var hop = 0; hop < 5; hop++)
         {
-            using var request = new HttpRequestMessage(method, url) { Content = new StringContent(body, Encoding.UTF8, "application/xml") };
-            request.Headers.Add("Depth", depth.ToString(CultureInfo.InvariantCulture));
+            using var request = new HttpRequestMessage(method, url) { Content = content?.Invoke() };
+            prepare?.Invoke(request);
             // Do not wait to be asked: some servers refuse an anonymous request by closing the connection on its body.
             if (_credentials.GetCredential(url, "Basic") is { } login)
             {
@@ -181,6 +254,11 @@ public sealed class CalDavClient : IDisposable
     private static bool HoldsEvents(Resource r) =>
         r.Props.Element(Cal + "supported-calendar-component-set")?.Elements(Cal + "comp").ToList() is not { Count: > 0 } comps
         || comps.Any(c => string.Equals(c.Attribute("name")?.Value, "VEVENT", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A server that does not say what is allowed gets to answer when something is changed.</summary>
+    private static bool CanWrite(Resource r) =>
+        r.Props.Element(Dav + "current-user-privilege-set")?.Elements(Dav + "privilege").Elements().Select(p => p.Name).ToList() is not { Count: > 0 } allowed
+        || allowed.Any(p => p == Dav + "write" || p == Dav + "write-content" || p == Dav + "bind" || p == Dav + "all");
 
     private sealed record Resource(Uri Url, XElement Props, Uri Origin);
 }

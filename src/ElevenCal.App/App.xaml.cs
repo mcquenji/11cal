@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using ElevenCal.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -38,8 +39,12 @@ public partial class App : Application
         _calendars = new CalendarService(_store, new CredentialStore(), TimeProvider.System);
         _updater = new Updater(Quit);
         _reminders = new ReminderSchedule(_calendars, _store, TimeProvider.System);
-        if (!IsBackgroundTest)
-            ReminderToasts.Register();
+        if (IsBackgroundTest)
+            return;
+        ReminderToasts.Register();
+        // Files would open with a development build from then on, or with none once it is deleted.
+        if (!HasOwnData)
+            FileAssociation.Register();
     }
 
     /// <summary>Set for automated tests on a PC in use: windows stay behind the others, and clock and notifications are left alone.</summary>
@@ -104,10 +109,19 @@ public partial class App : Application
 
     private FlyoutWindow NewFlyout() => new(_calendars, _store, day => Window().ShowCalendar(day), () => Window().ShowSettings());
 
-    /// <param name="arguments">What the app was started with, or started again with while it runs.</param>
+    /// <param name="arguments">The command line that the app was started with, or started again with while it runs.</param>
     public async void Open(string arguments)
     {
-        if (arguments.Contains(Program.CalendarArgument))
+        // Only the first one counts, because what follows can be the name of a file or a link from anywhere.
+        var option = Option().Match(arguments);
+        if (option.Value == Program.OpenArgument)
+        {
+            var path = arguments[(option.Index + option.Length)..].Trim().Trim('"');
+            // Whether an event is known already can only be told once the events are there.
+            await _cacheLoaded!;
+            Window().OpenFile(path);
+        }
+        else if (option.Value == Program.CalendarArgument)
         {
             // The event of a reminder can only be found once the events are there.
             await _cacheLoaded!;
@@ -116,11 +130,14 @@ public partial class App : Application
             else if (!_flyout!.IsOpen)
                 ToggleFlyout(PInvoke.FindWindow("Shell_TrayWnd", null));
         }
-        else if (!arguments.Contains(Program.BackgroundArgument))
+        else if (option.Value != Program.BackgroundArgument)
         {
             Window().ShowCalendar();
         }
     }
+
+    [GeneratedRegex(@"(?<=\s)--(open|calendar|background)(?!\S)")]
+    private static partial Regex Option();
 
     /// <summary>The calendar window, in front of the others.</summary>
     private MainWindow Window()

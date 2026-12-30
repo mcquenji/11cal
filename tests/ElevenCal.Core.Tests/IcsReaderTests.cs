@@ -7,7 +7,7 @@ public class IcsReaderTests
     private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
     private static List<EventOccurrence> Read(string events, string from = "2026-12-01", string to = "2026-12-31") =>
-        IcsReader.Read([Document(events)], Guid.Empty, DateOnly.Parse(from), DateOnly.Parse(to), Vienna)
+        IcsReader.Read([new EventResource(Document(events))], Guid.Empty, DateOnly.Parse(from), DateOnly.Parse(to), Vienna)
             .OrderBy(e => e.Start)
             .ToList();
 
@@ -49,6 +49,18 @@ public class IcsReaderTests
     [InlineData("LOCATION:https://zoom.us/j/123456789 or room 2", "https://zoom.us/j/123456789 or room 2")]
     public void A_bare_link_is_no_place(string location, string? expected) =>
         Assert.Equal(expected, Assert.Single(Read($"BEGIN:VEVENT\nUID:a\nDTSTART:20261225T090000\nSUMMARY:X\n{location}\nEND:VEVENT")).Place);
+
+    [Theory]
+    [InlineData("EXDATE:20261209T080000Z")]
+    [InlineData("EXDATE;TZID=America/New_York:20261209T030000")]
+    [InlineData("EXDATE;TZID=Europe/Vienna:20261202T090000,20261209T090000")]
+    [InlineData("EXDATE;VALUE=DATE:20261209")]
+    public void Leaves_out_deleted_events_in_whatever_time_zone_they_are_marked(string line)
+    {
+        var events = Read($"BEGIN:VEVENT\nUID:a\nDTSTART;TZID=Europe/Vienna:20261202T090000\nRRULE:FREQ=WEEKLY;COUNT=3\n{line}\nSUMMARY:X\nEND:VEVENT");
+        Assert.DoesNotContain(events, e => e.FirstDay == new DateOnly(2026, 12, 9));
+        Assert.Contains(events, e => e.FirstDay == new DateOnly(2026, 12, 16));
+    }
 
     [Fact]
     public void Weekly_series_keeps_its_wall_clock_time_across_a_clock_change()
@@ -120,7 +132,7 @@ public class IcsReaderTests
     {
         var good = Document("BEGIN:VEVENT\nUID:b\nDTSTART:20261225T090000\nSUMMARY:Good\nEND:VEVENT");
         var bad = Document("BEGIN:VEVENT\nUID:c\nDTSTART:nonsense\nRRULE:FREQ=NEVER\nSUMMARY:Bad\nEND:VEVENT");
-        var events = IcsReader.Read(["garbage", bad, good], Guid.Empty, new(2026, 12, 1), new(2026, 12, 31), Vienna);
+        var events = IcsReader.Read(new[] { "garbage", bad, good }.Select(d => new EventResource(d)), Guid.Empty, new(2026, 12, 1), new(2026, 12, 31), Vienna);
         Assert.Equal("Good", Assert.Single(events).Title);
     }
 

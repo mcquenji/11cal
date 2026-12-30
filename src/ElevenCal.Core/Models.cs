@@ -5,19 +5,25 @@ public enum AccountKind
     ICloud,
     CalDav,
     IcsLink,
+
+    /// <summary>Calendars that exist only on this PC. There is one such account at most.</summary>
+    Local,
 }
 
-/// <summary>A connected account. The password, or the address of an ICS link, lives in the <see cref="ISecretStore"/>.</summary>
+/// <summary>
+/// A connected account. The password, or the address of an ICS link, lives in the <see cref="ISecretStore"/>.
+/// The calendars on this PC have no password.
+/// </summary>
 public sealed class Account
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public required AccountKind Kind { get; init; }
     public required string Name { get; set; }
 
-    /// <summary>User name for CalDAV accounts, empty for ICS links.</summary>
+    /// <summary>User name for CalDAV accounts, empty for all others.</summary>
     public string UserName { get; init; } = "";
 
-    /// <summary>The CalDAV collections that hold this account's calendars. Empty for ICS links.</summary>
+    /// <summary>The CalDAV collections that hold this account's calendars. Empty for all others.</summary>
     public List<Uri> CalendarHomes { get; init; } = [];
 
     public List<CalendarSource> Calendars { get; init; } = [];
@@ -28,7 +34,7 @@ public sealed class CalendarSource
     /// <summary>Key of the cached data on disk.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
 
-    /// <summary>Collection address for CalDAV, null for ICS links, whose address is a secret.</summary>
+    /// <summary>Collection address for CalDAV, null for calendars on this PC and for ICS links, whose address is a secret.</summary>
     public Uri? Url { get; init; }
 
     public required string Name { get; set; }
@@ -38,19 +44,22 @@ public sealed class CalendarSource
 
     public bool IsVisible { get; set; } = true;
 
+    /// <summary>Whether events can be added and changed. The server decides that for shared calendars.</summary>
+    public bool CanEdit { get; set; }
+
     /// <summary>Server-side version of the cached data, so an unchanged calendar is not downloaded again.</summary>
     public string? ChangeTag { get; set; }
 
     public DateTimeOffset? FetchedAt { get; set; }
 
-    /// <summary>The days the downloaded events cover. Null for ICS links, which always hold everything.</summary>
+    /// <summary>The days the downloaded events cover. Null for ICS links and calendars on this PC, which always hold everything.</summary>
     public DateOnly? FetchedFrom { get; set; }
 
     public DateOnly? FetchedTo { get; set; }
 }
 
 /// <summary>A piece of iCalendar text as it was downloaded: one entry of a CalDAV server, or a whole ICS link.</summary>
-/// <param name="Url">Address of the entry on the server, null for ICS links.</param>
+/// <param name="Url">Address of the entry on the server, null for ICS links. On this PC it is a made-up one.</param>
 /// <param name="ETag">Version of the entry on the server.</param>
 public sealed record EventResource(string Text, Uri? Url = null, string? ETag = null);
 
@@ -61,6 +70,18 @@ public sealed record EventOccurrence
 
     /// <summary>The same for all occurrences of a series.</summary>
     public string Uid { get; init; } = "";
+
+    /// <summary>The <see cref="EventResource"/> it comes from.</summary>
+    public Uri? Resource { get; init; }
+
+    /// <summary>
+    /// When the series puts this occurrence, also if it was moved since. In UTC, or as it is for whole days and times
+    /// without a time zone. Null for an event that is no part of a series.
+    /// </summary>
+    public DateTime? RecurrenceId { get; init; }
+
+    /// <summary>Whether other people are invited. They can get a message when the event changes.</summary>
+    public bool HasGuests { get; init; }
 
     public required string Title { get; init; }
     public required DateTime Start { get; init; }
@@ -104,4 +125,8 @@ public interface ISecretStore
 }
 
 /// <summary>A failure whose message is written for the person using the app.</summary>
-public sealed class CalendarException(string message, Exception? inner = null) : Exception(message, inner);
+public class CalendarException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>The event is not the one that was changed, because another device was faster.</summary>
+public sealed class ConflictException(Exception? inner = null)
+    : CalendarException("This event was changed or deleted on another device in the meantime. The calendar is loading its latest version.", inner);

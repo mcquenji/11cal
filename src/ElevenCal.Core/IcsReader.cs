@@ -20,15 +20,15 @@ public static partial class IcsReader
     }
 
     public static IReadOnlyList<EventOccurrence> Read(
-        IEnumerable<string> documents, Guid calendarId, DateOnly from, DateOnly to, TimeZoneInfo local)
+        IEnumerable<EventResource> resources, Guid calendarId, DateOnly from, DateOnly to, TimeZoneInfo local)
     {
         var result = new List<EventOccurrence>();
-        foreach (var document in documents)
+        foreach (var resource in resources)
         {
             CalendarCollection calendars;
             try
             {
-                calendars = CalendarCollection.Load(document);
+                calendars = CalendarCollection.Load(resource.Text);
             }
             catch (Exception)
             {
@@ -42,7 +42,7 @@ public static partial class IcsReader
             {
                 try
                 {
-                    result.AddRange(Expand(events, calendarId, from, to, local));
+                    result.AddRange(Expand(events, calendarId, resource.Url, from, to, local));
                 }
                 catch (Exception)
                 {
@@ -53,6 +53,34 @@ public static partial class IcsReader
 
         return result;
     }
+
+    /// <summary>The first occurrence of the only event or series in a text. Null when it is cancelled or cannot be read.</summary>
+    internal static EventOccurrence? First(string document, TimeZoneInfo local)
+    {
+        try
+        {
+            var start = CalendarCollection.Load(document).SelectMany(c => c.Events).Min(e => e.DtStart?.Value);
+            // The first ones of a series can be left out.
+            return start is { } time && DateOnly.FromDateTime(time) is var day
+                ? Read([new EventResource(document)], Guid.Empty, day.AddDays(-1), day.AddYears(1), local).MinBy(e => e.Start)
+                : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>How many times a series took place before one of its events. Deleted ones count as well.</summary>
+    /// <param name="key">Matches <see cref="EventOccurrence.RecurrenceId"/>.</param>
+    internal static int CountBefore(string document, DateTime key)
+    {
+        var series = CalendarCollection.Load(document).SelectMany(c => c.Events).First(e => e.RecurrenceIdentifier is null);
+        return series.GetOccurrences(series.DtStart!.AddDays(-1)).TakeWhile(o => KeyOf(o.Period.StartTime) < key).Count();
+    }
+
+    /// <summary>Knows the names of Windows and of the most common programs too. Falls back to the time zone of this PC.</summary>
+    internal static DateTimeZone Zone(string id) => ResolveZone(TimeZoneResolvers.Default, id);
 
     /// <summary>The name and colour a feed gives itself, if any.</summary>
     public static (string? Name, string? Color) ReadHeader(string document)
@@ -79,21 +107,33 @@ public static partial class IcsReader
     }
 
     private static List<EventOccurrence> Expand(
-        IEnumerable<IcsEvent> events, Guid calendarId, DateOnly from, DateOnly to, TimeZoneInfo local)
+        IEnumerable<IcsEvent> events, Guid calendarId, Uri? resource, DateOnly from, DateOnly to, TimeZoneInfo local)
     {
         var calendar = new Calendar();
         // The longest event tells how far before the range an occurrence can start and still reach into it.
         var reach = TimeSpan.FromDays(1);
         string? repeats = null;
+        var isSeries = false;
         foreach (var e in events)
         {
             if (e.DtStart is null)
                 continue;
             calendar.Events.Add(e);
             repeats ??= Repeats(e);
+            isSeries |= e.Properties.Any(p => p.Name is "RRULE" or "RDATE");
             var span = e.EffectiveDuration.ToTimeSpanUnspecified();
             if (span > reach)
                 reach = span;
+        }
+
+        // The library only matches a changed occurrence to its place in the series when both name the same time zone.
+        if (calendar.Events.FirstOrDefault(e => e.RecurrenceIdentifier is null)?.DtStart is { HasTime: true, IsFloating: false } first)
+        {
+            foreach (var e in calendar.Events)
+            {
+                if (e.RecurrenceIdentifier is { StartTime: { HasTime: true, IsFloating: false } slot } id && slot.TzId != first.TzId)
+                    e.RecurrenceIdentifier = new RecurrenceIdentifier(slot.ToTimeZone(first.TzId!), id.Range);
+            }
         }
 
         var searchStart = DateOnly.FromDateTime(from.ToDateTime(TimeOnly.MinValue) - reach).AddDays(-1);
@@ -123,6 +163,9 @@ public static partial class IcsReader
             {
                 CalendarId = calendarId,
                 Uid = source.Uid ?? "",
+                Resource = resource,
+                RecurrenceId = source.RecurrenceIdentifier is { } id ? KeyOf(id.StartTime) : isSeries ? KeyOf(occurrence.Period.StartTime) : null,
+                HasGuests = source.Attendees.Count > 0,
                 Title = NullIfBlank(source.Summary) ?? "(No title)",
                 Start = start,
                 End = end,
@@ -140,6 +183,9 @@ public static partial class IcsReader
 
         return result;
     }
+
+    /// <summary>Matches <see cref="IcsTime.Key"/>.</summary>
+    private static DateTime KeyOf(CalDateTime value) => (value.HasTime && !value.IsFloating ? value.AsUtc : value.Value).WithoutKind();
 
     private static DateTime ToLocal(CalDateTime value, TimeZoneInfo local) =>
         !value.HasTime ? value.Date.ToDateTime(TimeOnly.MinValue)
@@ -242,7 +288,7 @@ public static partial class IcsReader
     }
 
     /// <summary>Google and Outlook write notes as HTML.</summary>
-    private static string? PlainText(string? notes)
+    internal static string? PlainText(string? notes)
     {
         if (notes is not null && HtmlTag().IsMatch(notes))
             notes = WebUtility.HtmlDecode(HtmlTag().Replace(HtmlLineBreak().Replace(notes, "\n"), ""));

@@ -26,6 +26,9 @@ public sealed partial class AddAccountDialog : ContentDialog
         new("Calendar link (.ics)", AccountKind.IcsLink,
             "Any calendar that is published as an iCal or webcal link, such as holidays or a timetable.",
             null, null, Address: "Link"),
+        new("Only on this PC", AccountKind.Local,
+            "A calendar of its own that is not synced. Its events are kept on this PC and nowhere else.",
+            null, null),
     ];
 
     private readonly CalendarService _calendars;
@@ -52,6 +55,7 @@ public sealed partial class AddAccountDialog : ContentDialog
         UserBox.Visibility = Show(Selected.User is not null);
         SecretBox.Header = Selected.Secret;
         SecretBox.Visibility = Show(Selected.Secret is not null);
+        PrimaryButtonText = Selected.Kind == AccountKind.Local ? "Add" : "Connect";
         ErrorBar.IsOpen = false;
         Validate();
 
@@ -79,7 +83,9 @@ public sealed partial class AddAccountDialog : ContentDialog
         SetBusy(true);
         try
         {
-            if (Selected.Kind == AccountKind.IcsLink)
+            if (Selected.Kind == AccountKind.Local)
+                _calendars.AddLocalCalendar(NameBox.Text);
+            else if (Selected.Kind == AccountKind.IcsLink)
                 await _calendars.AddIcsLinkAsync(AddressBox.Text, NameBox.Text);
             else
                 await _calendars.AddCalDavAsync(Selected.Kind, AddressBox.Text, UserBox.Text.Trim(), SecretBox.Password, NameBox.Text);

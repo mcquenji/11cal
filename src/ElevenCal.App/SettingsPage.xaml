@@ -16,13 +16,49 @@
                 Message="Click the clock in the taskbar to see your day." />
 
             <TextBlock Margin="0,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Accounts" />
-            <controls:SettingsCard Description="iCloud, Google, Outlook, Nextcloud and other CalDAV servers or calendar links" Header="Add a calendar account">
+            <controls:SettingsCard Description="iCloud, Google, Outlook, Nextcloud and other CalDAV servers, calendar links, or a calendar only on this PC" Header="Add a calendar account">
                 <controls:SettingsCard.HeaderIcon>
                     <FontIcon Glyph="&#xE787;" />
                 </controls:SettingsCard.HeaderIcon>
                 <Button Click="OnAddClick" Content="Add account" Style="{StaticResource AccentButtonStyle}" />
             </controls:SettingsCard>
             <StackPanel x:Name="AccountsPanel" Spacing="4" />
+
+            <TextBlock Margin="0,24,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Events" />
+            <controls:SettingsExpander Description="What an event starts with. You can change all of it while adding one" Header="New events">
+                <controls:SettingsExpander.HeaderIcon>
+                    <FontIcon Glyph="&#xE710;" />
+                </controls:SettingsExpander.HeaderIcon>
+                <controls:SettingsExpander.Items>
+                    <controls:SettingsCard Header="Calendar">
+                        <ComboBox
+                            x:Name="CalendarBox"
+                            MinWidth="200"
+                            AutomationProperties.Name="Calendar of new events"
+                            SelectionChanged="OnCalendarSelected" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard Header="Length">
+                        <ComboBox
+                            x:Name="LengthBox"
+                            MinWidth="200"
+                            AutomationProperties.Name="Length of new events"
+                            SelectionChanged="OnLengthSelected" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard Header="Reminder">
+                        <ComboBox
+                            x:Name="ReminderBox"
+                            MinWidth="200"
+                            AutomationProperties.Name="Reminder of new events"
+                            SelectionChanged="OnReminderSelected" />
+                    </controls:SettingsCard>
+                </controls:SettingsExpander.Items>
+            </controls:SettingsExpander>
+            <controls:SettingsCard Description="Choose 11cal for .ics files in Windows, and their events open here to be added" Header="Calendar files">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE8A5;" />
+                </controls:SettingsCard.HeaderIcon>
+                <Button Click="OnDefaultAppClick" Content="Choose default app" />
+            </controls:SettingsCard>
 
             <TextBlock Margin="0,24,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="General" />
             <controls:SettingsCard Description="The clock opens the Windows calendar while 11cal is not running" Header="Start with Windows">

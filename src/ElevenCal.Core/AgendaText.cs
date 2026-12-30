@@ -45,6 +45,28 @@ public static class AgendaText
             : Count((int)before.TotalMinutes, "minute");
     }
 
+    /// <summary>A choice of when to be reminded, for example "15 minutes before" or "1 day before at 18:00".</summary>
+    /// <param name="offset">Seen from the start. Negative is before it.</param>
+    public static string Reminder(TimeSpan offset, bool isAllDay, CultureInfo culture)
+    {
+        if (isAllDay)
+        {
+            var days = (int)Math.Floor(offset.TotalDays);
+            var time = TimeOnly.FromTimeSpan(offset - TimeSpan.FromDays(days)).ToString("t", culture);
+            return days == 0 ? $"On the day at {time}" : $"{Count(Math.Abs(days), "day")} at {time}";
+        }
+
+        var minutes = (int)Math.Abs(offset.TotalMinutes);
+        return minutes == 0 ? "At the start"
+            : minutes % 10080 == 0 ? Count(minutes / 10080, "week")
+            : minutes % 1440 == 0 ? Count(minutes / 1440, "day")
+            : minutes % 60 == 0 ? Count(minutes / 60, "hour")
+            : Count(minutes, "minute");
+
+        string Count(int number, string unit) =>
+            $"{number} {unit}{(number == 1 ? "" : "s")} {(offset < TimeSpan.Zero ? "before" : "after the start")}";
+    }
+
     /// <summary>When the event takes place, seen from one of the days it touches.</summary>
     public static string When(EventOccurrence e, DateOnly day, CultureInfo culture)
     {

@@ -33,6 +33,7 @@ public sealed partial class MonthGrid : UserControl
                 Build(_content);
         };
         PointerWheelChanged += OnWheel;
+        HandleDragging();
     }
 
     public event Action<EventOccurrence, FrameworkElement>? EventClicked;
@@ -60,6 +61,7 @@ public sealed partial class MonthGrid : UserControl
 
     private void Build(CalendarContent content)
     {
+        EndDrag();
         _fit = Measure(content);
         _buttons.Clear();
         _root.Children.Clear();
@@ -187,7 +189,7 @@ public sealed partial class MonthGrid : UserControl
         var months = _wheel / 120;
         _wheel %= 120;
         e.Handled = true;
-        if (months != 0)
+        if (months != 0 && !IsDragging)
             Scrolled?.Invoke(-months);
     }
 }
