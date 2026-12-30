@@ -36,8 +36,8 @@ public sealed class ReminderScheduleTests : IDisposable
         account.Calendars.Add(calendar);
         var time = DateTime.Parse(start, CultureInfo.InvariantCulture);
         var alarms = string.Concat(minutesAhead.Select(m => $"BEGIN:VALARM\nACTION:DISPLAY\nTRIGGER:-PT{m}M\nEND:VALARM\n"));
-        _store.WriteEvents(calendar.Id, [IcsReaderTests.Document(
-            $"BEGIN:VEVENT\nUID:a\nDTSTART:{time:yyyyMMdd'T'HHmmss}\nDURATION:PT1H\nSUMMARY:Standup\n{alarms}END:VEVENT")]);
+        _store.WriteEvents(calendar.Id, [new EventResource(IcsReaderTests.Document(
+            $"BEGIN:VEVENT\nUID:a\nDTSTART:{time:yyyyMMdd'T'HHmmss}\nDURATION:PT1H\nSUMMARY:Standup\n{alarms}END:VEVENT"))]);
         _store.Data.Accounts.Add(account);
         _store.Save();
         await _service.LoadCacheAsync();

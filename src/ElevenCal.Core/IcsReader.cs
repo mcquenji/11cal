@@ -84,11 +84,13 @@ public static partial class IcsReader
         var calendar = new Calendar();
         // The longest event tells how far before the range an occurrence can start and still reach into it.
         var reach = TimeSpan.FromDays(1);
+        string? repeats = null;
         foreach (var e in events)
         {
             if (e.DtStart is null)
                 continue;
             calendar.Events.Add(e);
+            repeats ??= Repeats(e);
             var span = e.EffectiveDuration.ToTimeSpanUnspecified();
             if (span > reach)
                 reach = span;
@@ -116,10 +118,11 @@ public static partial class IcsReader
             if (end < start)
                 end = start;
 
-            var (link, isMeeting) = FindLink(source);
+            var (link, service) = FindLink(source);
             var item = new EventOccurrence
             {
                 CalendarId = calendarId,
+                Uid = source.Uid ?? "",
                 Title = NullIfBlank(source.Summary) ?? "(No title)",
                 Start = start,
                 End = end,
@@ -127,7 +130,8 @@ public static partial class IcsReader
                 Location = NullIfBlank(source.Location),
                 Notes = PlainText(source.Description),
                 Link = link,
-                IsMeeting = isMeeting,
+                MeetingService = service,
+                Repeats = repeats,
                 Reminders = FindReminders(source, start, end, local, usedAlarms),
             };
             if (item.LastDay >= from && item.FirstDay <= to)
@@ -143,14 +147,33 @@ public static partial class IcsReader
         : DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(value.AsUtc, local), DateTimeKind.Unspecified);
 
     /// <summary>A meeting link wins over the event's own page, because joining is what people click for.</summary>
-    private static (Uri? Link, bool IsMeeting) FindLink(IcsEvent e)
+    private static (Uri? Link, string? Service) FindLink(IcsEvent e)
     {
-        var conference = e.Properties.FirstOrDefault(p => p.Name == "X-GOOGLE-CONFERENCE")?.Value;
-        var meeting = MeetingLink().Match($"{conference} {e.Location} {e.Description}");
-        var candidate = meeting.Success ? meeting.Value : e.Url?.OriginalString ?? e.Location;
-        return Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http"
-            ? (uri, meeting.Success)
-            : (null, false);
+        var special = e.Properties
+            .Where(p => p.Name.ToUpperInvariant() is "CONFERENCE" or "X-GOOGLE-CONFERENCE" or "X-MICROSOFT-SKYPETEAMSMEETINGURL")
+            .Select(p => p.Value);
+        if (MeetingLinks.Find(string.Join(' ', [.. special, e.Location, e.Url?.OriginalString, e.Description])) is { } meeting)
+            return (meeting.Url, meeting.Service);
+
+        return Uri.TryCreate(e.Url?.OriginalString ?? e.Location, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http"
+            ? (uri, null)
+            : (null, null);
+    }
+
+    /// <summary>Says how often a series repeats. The days it falls on are visible in the calendar anyway.</summary>
+    private static string? Repeats(IcsEvent e)
+    {
+        if (e.RecurrenceRule is not { } rule)
+            return null;
+        var unit = rule.Frequency switch
+        {
+            FrequencyType.Daily => "day",
+            FrequencyType.Weekly => "week",
+            FrequencyType.Monthly => "month",
+            FrequencyType.Yearly => "year",
+            _ => null,
+        };
+        return unit is null ? "Repeats" : rule.Interval > 1 ? $"Every {rule.Interval} {unit}s" : $"Every {unit}";
     }
 
     /// <param name="usedAlarms">Alarms with a fixed time that an earlier occurrence of the series already has.</param>
@@ -236,7 +259,4 @@ public static partial class IcsReader
 
     [GeneratedRegex("<br\\s*/?>|</(?:p|div|li|tr|h[1-6])>", RegexOptions.IgnoreCase)]
     private static partial Regex HtmlLineBreak();
-
-    [GeneratedRegex("""https://(?:[\w-]+\.)*(?:zoom\.us/(?:j|my|w)/|teams\.microsoft\.com/|teams\.live\.com/meet/|meet\.google\.com/|webex\.com/|meet\.jit\.si/|facetime\.apple\.com/)[^\s<>"]*""", RegexOptions.IgnoreCase)]
-    private static partial Regex MeetingLink();
 }

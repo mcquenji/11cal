@@ -18,49 +18,93 @@ public sealed partial class AgendaDay(string heading, string note, IEnumerable<A
 
     /// <summary>What a screen reader says.</summary>
     public override string ToString() => Note.Length > 0 ? $"{Heading}, {Note}" : Heading;
+
+    /// <summary>The first day, also when it is empty, and every day with events after it.</summary>
+    public static List<AgendaDay> Build(CalendarService calendars, DateOnly from, int days, DateTime now)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var result = new List<AgendaDay>();
+        for (var offset = 0; offset < days; offset++)
+        {
+            var day = from.AddDays(offset);
+            // A running event is listed on the first day and on the day it starts, not on every day in between.
+            var events = calendars.EventsOn(day).Where(e => offset == 0 || e.FirstDay == day).ToList();
+            if (offset > 0 && events.Count == 0)
+                continue;
+
+            var note = events.Count > 0 ? ""
+                : calendars.IsLoaded(day, day) ? "No events"
+                : calendars.IsSyncing ? "Loading events…"
+                : "The events of this day could not be loaded.";
+            result.Add(new AgendaDay(
+                AgendaText.Heading(day, calendars.Today, culture), note,
+                events.Select(e => new AgendaItem(e, day, calendars.FindCalendar(e.CalendarId), now))));
+        }
+
+        return result;
+    }
+
+    /// <summary>Everything that is visible, to tell whether a list has to be replaced.</summary>
+    public static List<object> KeysOf(IEnumerable<AgendaDay> days) =>
+        days.SelectMany(d => d.Select(i => i.Key).Prepend(d.Heading + d.Note)).ToList();
 }
 
 /// <summary>An event as shown on one day of the agenda.</summary>
 public sealed partial class AgendaItem : INotifyPropertyChanged
 {
+    /// <summary>A meeting this close gets the coloured button.</summary>
+    private static readonly TimeSpan Soon = TimeSpan.FromMinutes(10);
+
     private bool _isExpanded;
 
-    public AgendaItem(EventOccurrence e, DateOnly day, CalendarSource? calendar, DateTime now)
+    /// <param name="date">The date in words, for a list that is not grouped by day.</param>
+    public AgendaItem(EventOccurrence e, DateOnly day, CalendarSource? calendar, DateTime now, string? date = null)
     {
-        var isPast = e.End <= now && !(e.IsAllDay && e.OccursOn(DateOnly.FromDateTime(now)));
+        var isPast = EventVisuals.IsPast(e, now);
         var isNow = !e.IsAllDay && e.Start <= now && now < e.End;
+        var canJoin = e.IsMeeting && !isPast;
+        var joinsNow = canJoin && !e.IsAllDay && e.Start - Soon <= now;
 
+        Event = e;
         Title = e.Title;
-        When = AgendaText.When(e, day, CultureInfo.CurrentCulture);
-        Location = e.Location ?? "";
+        var when = AgendaText.When(e, day, CultureInfo.CurrentCulture);
+        When = date is null ? when : $"{date}, {when}";
+        Location = e.Place ?? "";
         Notes = e.Notes ?? "";
         CalendarName = calendar?.Name ?? "";
         Color = calendar?.Color ?? "#808080";
-        Link = e.Link;
+        JoinText = "Join " + e.MeetingService;
+        JoinStyle = EventVisuals.Style(joinsNow ? "AccentButtonStyle" : "DefaultButtonStyle");
         Opacity = isPast ? 0.55 : 1;
         NowVisibility = Show(isNow);
+        JoinVisibility = Show(canJoin);
         // Everything that is visible, so a refresh can tell whether it would change anything.
         // Reminders are not, and a list would never equal its re-read copy.
-        Key = (e with { Reminders = [] }, day, Color, CalendarName, isPast, isNow);
+        Key = (e with { Reminders = [] }, day, Color, CalendarName, isPast, isNow, joinsNow);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public object Key { get; }
+    public EventOccurrence Event { get; }
     public string Title { get; }
     public string When { get; }
     public string Location { get; }
     public string Notes { get; }
     public string CalendarName { get; }
     public string Color { get; }
-    public Uri? Link { get; }
+
+    /// <summary>For the tooltip and screen readers. The button itself only says "Join".</summary>
+    public string JoinText { get; }
+    public Style JoinStyle { get; }
     public double Opacity { get; }
     public Visibility NowVisibility { get; }
+    public Visibility JoinVisibility { get; }
 
     public SolidColorBrush Brush => new(Colors.Parse(Color));
     public Visibility LocationVisibility => Show(Location.Length > 0);
     public Visibility NotesVisibility => Show(Notes.Length > 0);
-    public Visibility LinkVisibility => Show(Link is not null);
+    public Visibility LinkVisibility => Show(Event.Link is not null && !Event.IsMeeting);
     public Visibility DetailsVisibility => Show(_isExpanded);
 
     /// <summary>One line while closed, everything while open.</summary>

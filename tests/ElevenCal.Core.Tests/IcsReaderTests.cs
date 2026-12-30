@@ -30,6 +30,26 @@ public class IcsReaderTests
         Assert.False(e.IsAllDay);
     }
 
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("RRULE:FREQ=DAILY", "Every day")]
+    [InlineData("RRULE:FREQ=WEEKLY;INTERVAL=2", "Every 2 weeks")]
+    [InlineData("RRULE:FREQ=YEARLY", "Every year")]
+    [InlineData("RRULE:FREQ=HOURLY;INTERVAL=5", "Repeats")]
+    public void Says_how_often_an_event_repeats(string rule, string? expected)
+    {
+        var events = Read($"BEGIN:VEVENT\nUID:a\nDTSTART:20261225T090000\nDURATION:PT1H\nSUMMARY:X\n{rule}\nEND:VEVENT".Replace("\n\n", "\n"));
+        Assert.All(events, e => Assert.Equal(expected, e.Repeats));
+        Assert.NotEmpty(events);
+    }
+
+    [Theory]
+    [InlineData("LOCATION:Room 2", "Room 2")]
+    [InlineData("LOCATION:https://zoom.us/j/123456789", null)]
+    [InlineData("LOCATION:https://zoom.us/j/123456789 or room 2", "https://zoom.us/j/123456789 or room 2")]
+    public void A_bare_link_is_no_place(string location, string? expected) =>
+        Assert.Equal(expected, Assert.Single(Read($"BEGIN:VEVENT\nUID:a\nDTSTART:20261225T090000\nSUMMARY:X\n{location}\nEND:VEVENT")).Place);
+
     [Fact]
     public void Weekly_series_keeps_its_wall_clock_time_across_a_clock_change()
     {

@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ElevenCal.CalendarPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ElevenCal">
+
+    <Grid x:Name="Root">
+        <Grid.Resources>
+            <CollectionViewSource x:Name="AgendaSource" IsSourceGrouped="True" />
+
+            <DataTemplate x:Key="EventTemplate" x:DataType="local:AgendaItem">
+                <Grid
+                    MinHeight="44"
+                    Padding="0,6"
+                    ColumnSpacing="14"
+                    Opacity="{x:Bind Opacity}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="4" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Rectangle Fill="{x:Bind Brush}" RadiusX="2" RadiusY="2" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="Now"
+                                Visibility="{x:Bind NowVisibility}" />
+                            <TextBlock Style="{StaticResource QuietTextStyle}" Text="{x:Bind When}" />
+                        </StackPanel>
+                        <TextBlock
+                            MaxLines="1"
+                            Style="{StaticResource QuietTextStyle}"
+                            Text="{x:Bind Location}"
+                            TextTrimming="CharacterEllipsis"
+                            Visibility="{x:Bind LocationVisibility}" />
+                    </StackPanel>
+                    <Button
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="{x:Bind JoinText}"
+                        Click="OnJoinClick"
+                        Style="{x:Bind JoinStyle}"
+                        Tag="{x:Bind Event}"
+                        ToolTipService.ToolTip="{x:Bind JoinText}"
+                        Visibility="{x:Bind JoinVisibility}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="14" Glyph="&#xE714;" />
+                            <TextBlock Text="Join" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </DataTemplate>
+        </Grid.Resources>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <Grid Padding="16,4,16,12" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button
+                Click="OnTodayClick"
+                Content="Today"
+                ToolTipService.ToolTip="Go to today (Ctrl+T)" />
+            <Button
+                x:Name="BackButton"
+                Grid.Column="1"
+                Margin="4,0,0,0"
+                Click="OnPreviousClick"
+                Style="{StaticResource IconButtonStyle}">
+                <FontIcon FontSize="12" Glyph="&#xE76B;" />
+            </Button>
+            <Button
+                x:Name="ForwardButton"
+                Grid.Column="2"
+                Click="OnNextClick"
+                Style="{StaticResource IconButtonStyle}">
+                <FontIcon FontSize="12" Glyph="&#xE76C;" />
+            </Button>
+            <TextBlock
+                x:Name="TitleText"
+                Grid.Column="3"
+                Margin="8,0,8,2"
+                VerticalAlignment="Center"
+                AutomationProperties.HeadingLevel="Level1"
+                AutomationProperties.LiveSetting="Polite"
+                Style="{StaticResource SubtitleTextBlockStyle}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="NoWrap" />
+            <SelectorBar
+                x:Name="ModeBar"
+                Grid.Column="4"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="View"
+                SelectionChanged="OnModeSelected" />
+            <DropDownButton
+                x:Name="ModeButton"
+                Grid.Column="4"
+                AutomationProperties.Name="View"
+                Visibility="Collapsed">
+                <DropDownButton.Flyout>
+                    <MenuFlyout
+                        x:Name="ModeMenu"
+                        MenuFlyoutPresenterStyle="{StaticResource MenuStyle}"
+                        Placement="BottomEdgeAlignedRight"
+                        ShouldConstrainToRootBounds="True" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </Grid>
+
+        <SplitView
+            x:Name="Split"
+            Grid.Row="1"
+            DisplayMode="Inline"
+            OpenPaneLength="248"
+            PaneBackground="Transparent">
+            <SplitView.Pane>
+                <Grid Padding="12,0,12,8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ScrollViewer>
+                        <StackPanel>
+                            <local:MiniMonth x:Name="Mini" />
+                            <StackPanel x:Name="CalendarsPanel" Margin="8,12,0,8" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel x:Name="MeetingsPanel" Grid.Row="1" Spacing="8" />
+                    <Grid Grid.Row="2" Margin="8,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="StatusText"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource QuietTextStyle}"
+                            TextTrimming="CharacterEllipsis" />
+                        <Button
+                            x:Name="SyncButton"
+                            Grid.Column="1"
+                            AutomationProperties.Name="Sync now"
+                            Click="OnSyncClick"
+                            Style="{StaticResource IconButtonStyle}"
+                            ToolTipService.ToolTip="Sync now (F5)">
+                            <FontIcon FontSize="14" Glyph="&#xE895;" />
+                        </Button>
+                        <Button
+                            Grid.Column="2"
+                            AutomationProperties.Name="Settings"
+                            Click="OnSettingsClick"
+                            Style="{StaticResource IconButtonStyle}"
+                            ToolTipService.ToolTip="Settings (Ctrl+,)">
+                            <FontIcon FontSize="14" Glyph="&#xE713;" />
+                        </Button>
+                    </Grid>
+                </Grid>
+            </SplitView.Pane>
+
+            <Border
+                x:Name="Sheet"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1,1,0,0"
+                CornerRadius="8,0,0,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <InfoBar
+                        x:Name="LoadBar"
+                        Margin="12"
+                        IsClosable="False"
+                        IsOpen="True"
+                        Visibility="Collapsed"
+                        Message="The events of these days could not be loaded."
+                        Severity="Warning">
+                        <InfoBar.ActionButton>
+                            <Button Click="OnSyncClick" Content="Try again" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+                    <Grid x:Name="Views" Grid.Row="1">
+                        <local:TimeGrid x:Name="Hours" Visibility="Collapsed" />
+                        <local:MonthGrid x:Name="MonthView" Visibility="Collapsed" />
+                        <ListView
+                            x:Name="AgendaList"
+                            Padding="12,4,12,16"
+                            AutomationProperties.Name="Agenda"
+                            IsItemClickEnabled="True"
+                            ItemClick="OnAgendaClick"
+                            ItemTemplate="{StaticResource EventTemplate}"
+                            ItemsSource="{x:Bind AgendaSource.View, Mode=OneWay}"
+                            SelectionMode="None"
+                            Visibility="Collapsed">
+                            <ListView.ItemContainerStyle>
+                                <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="12,0" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderContainerStyle>
+                                        <Style TargetType="ListViewHeaderItem">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListViewHeaderItem">
+                                                        <ContentPresenter Margin="16,16,12,6" />
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.HeaderContainerStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate x:DataType="local:AgendaDay">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Heading}" />
+                                                <TextBlock
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Text="{x:Bind Note}"
+                                                    TextWrapping="Wrap"
+                                                    Visibility="{x:Bind NoteVisibility}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListView.GroupStyle>
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsStackPanel AreStickyGroupHeadersEnabled="False" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                        </ListView>
+                        <StackPanel
+                            x:Name="EmptyPanel"
+                            Margin="24"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="4"
+                            Visibility="Collapsed">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="No events found" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="Try another word, or show calendars that are turned off."
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel
+                            x:Name="WelcomePanel"
+                            MaxWidth="360"
+                            Margin="24"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="12"
+                            Visibility="Collapsed">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="Welcome to 11cal" />
+                            <TextBlock
+                                Text="Connect a calendar to see your events here and behind the clock in the taskbar."
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                            <Button
+                                HorizontalAlignment="Center"
+                                Click="OnAddAccountClick"
+                                Content="Add account"
+                                Style="{StaticResource AccentButtonStyle}" />
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar
+                        x:Name="LoadProgress"
+                        Grid.RowSpan="2"
+                        VerticalAlignment="Top"
+                        AutomationProperties.Name="Loading events"
+                        IsIndeterminate="True"
+                        Visibility="Collapsed" />
+                </Grid>
+            </Border>
+        </SplitView>
+    </Grid>
+</UserControl>

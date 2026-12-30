@@ -13,7 +13,7 @@ public partial class App : Application
     private static readonly TimeSpan FreshEnough = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan FirstReminderWait = TimeSpan.FromSeconds(30);
 
-    private readonly string? _argument;
+    private readonly string _arguments;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private readonly CalendarStore _store;
     private readonly CalendarService _calendars;
@@ -23,30 +23,49 @@ public partial class App : Application
     private DispatcherQueueTimer? _reminderTimer;
     private TaskbarClock? _clock;
     private FlyoutWindow? _flyout;
-    private SettingsWindow? _settings;
+    private MainWindow? _window;
+    private Task? _cacheLoaded;
 
-    public App(string? argument)
+    public App(string arguments)
     {
         InitializeComponent();
+        if (Enum.TryParse<ApplicationTheme>(BackgroundTest, ignoreCase: true, out var theme) && !char.IsDigit(BackgroundTest![0]))
+            RequestedTheme = theme;
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
-        _argument = argument;
+        _arguments = arguments;
 
         _store = new CalendarStore(DataFolder);
         _calendars = new CalendarService(_store, new CredentialStore(), TimeProvider.System);
         _updater = new Updater(Quit);
         _reminders = new ReminderSchedule(_calendars, _store, TimeProvider.System);
-        ReminderToasts.Register();
+        if (!IsBackgroundTest)
+            ReminderToasts.Register();
     }
 
+    /// <summary>Set for automated tests on a PC in use: windows stay behind the others, and clock and notifications are left alone.</summary>
+    public static bool IsBackgroundTest => BackgroundTest is { Length: > 0 };
+
+    /// <summary>"light" or "dark" shows that theme, anything else the one of Windows.</summary>
+    private static string? BackgroundTest { get; } = Environment.GetEnvironmentVariable("ELEVENCAL_BACKGROUND_TEST");
+
+    /// <summary>Puts a window behind all others.</summary>
+    internal static HWND Bottom => new(1);
+
     /// <summary>The override lets a development build run next to real accounts.</summary>
-    public static string DataFolder => Environment.GetEnvironmentVariable("ELEVENCAL_DATA")
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "11cal");
+    public static bool HasOwnData => Environment.GetEnvironmentVariable("ELEVENCAL_DATA") is { Length: > 0 };
+
+    public static string DataFolder => HasOwnData
+        ? Environment.GetEnvironmentVariable("ELEVENCAL_DATA")!
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "11cal");
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _flyout = new FlyoutWindow(_calendars, _store, ShowSettings);
-        _clock = new TaskbarClock(taskbar => _dispatcher.TryEnqueue(() => ToggleFlyout(taskbar)));
-        Open(_argument);
+        AccentColors.Apply(Resources, _dispatcher);
+        _cacheLoaded = _calendars.LoadCacheAsync();
+        _flyout = NewFlyout();
+        if (!IsBackgroundTest)
+            _clock = new TaskbarClock(taskbar => _dispatcher.TryEnqueue(() => ToggleFlyout(taskbar)));
+        Open(_arguments);
 
         _syncTimer = _dispatcher.CreateTimer();
         _syncTimer.Interval = SyncInterval;
@@ -58,7 +77,7 @@ public partial class App : Application
         _syncTimer.Start();
         NetworkInformation.NetworkStatusChanged += _ => _dispatcher.TryEnqueue(RetryAfterFailure);
 
-        await _calendars.LoadCacheAsync();
+        await _cacheLoaded;
         var sync = _calendars.SyncAsync();
         // The cache may hold reminders that were dismissed elsewhere since, so prefer fresh data if it comes soon.
         await Task.WhenAny(sync, Task.Delay(FirstReminderWait));
@@ -74,35 +93,46 @@ public partial class App : Application
     private void ShowReminders()
     {
         foreach (var e in _reminders.TakeDue())
-            ReminderToasts.Show(e, _calendars.Today);
+        {
+            if (!IsBackgroundTest)
+                ReminderToasts.Show(e, _calendars.Today);
+        }
+
         _reminderTimer!.Interval = _reminders.UntilNext();
         _reminderTimer.Start();
     }
 
-    private void ShowCalendar()
-    {
-        if (!_flyout!.IsOpen)
-            ToggleFlyout(PInvoke.FindWindow("Shell_TrayWnd", null));
-    }
+    private FlyoutWindow NewFlyout() => new(_calendars, _store, day => Window().ShowCalendar(day), () => Window().ShowSettings());
 
-    /// <param name="argument">What the app was started with, or started again with while it runs.</param>
-    public void Open(string? argument)
+    /// <param name="arguments">What the app was started with, or started again with while it runs.</param>
+    public async void Open(string arguments)
     {
-        if (argument == Program.CalendarArgument)
-            ShowCalendar();
-        else if (argument != Program.BackgroundArgument)
-            ShowSettings();
-    }
-
-    private void ShowSettings()
-    {
-        if (_settings is null)
+        if (arguments.Contains(Program.CalendarArgument))
         {
-            _settings = new SettingsWindow(_calendars, _store, _updater, Quit);
-            _settings.Closed += (_, _) => _settings = null;
+            // The event of a reminder can only be found once the events are there.
+            await _cacheLoaded!;
+            if (ReminderToasts.Find(arguments, _calendars) is { } e)
+                Window().ShowCalendar(e);
+            else if (!_flyout!.IsOpen)
+                ToggleFlyout(PInvoke.FindWindow("Shell_TrayWnd", null));
+        }
+        else if (!arguments.Contains(Program.BackgroundArgument))
+        {
+            Window().ShowCalendar();
+        }
+    }
+
+    /// <summary>The calendar window, in front of the others.</summary>
+    private MainWindow Window()
+    {
+        if (_window is null)
+        {
+            _window = new MainWindow(_calendars, _store, _updater, Quit);
+            _window.Closed += (_, _) => _window = null;
         }
 
-        _settings.BringToFront();
+        _window.BringToFront();
+        return _window;
     }
 
     private void ToggleFlyout(HWND taskbar)
@@ -111,7 +141,7 @@ public partial class App : Application
         if (_flyout!.CreatedOn != _calendars.Today && !_flyout.IsOpen)
         {
             _flyout.Close();
-            _flyout = new FlyoutWindow(_calendars, _store, ShowSettings);
+            _flyout = NewFlyout();
         }
 
         _flyout.Toggle(taskbar);
@@ -123,7 +153,7 @@ public partial class App : Application
     private async Task UpdateAsync()
     {
         await _updater.CheckAsync();
-        if (_updater.IsReady && _settings is null && !_flyout!.IsOpen)
+        if (_updater.IsReady && _window is null && !_flyout!.IsOpen)
             _updater.Restart();
     }
 

@@ -11,7 +11,7 @@ public static class Program
     /// <summary>Set when Windows starts the app at sign-in, so that no window opens.</summary>
     public const string BackgroundArgument = "--background";
 
-    /// <summary>Set when a reminder was clicked.</summary>
+    /// <summary>Set when a reminder was clicked, followed by the link of its event.</summary>
     public const string CalendarArgument = "--calendar";
 
     [STAThread]
@@ -21,7 +21,8 @@ public static class Program
         VelopackApp.Build().OnBeforeUninstallFastCallback(_ => Uninstall.RemoveUserData()).Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        var instance = AppInstance.FindOrRegisterForKey("11cal");
+        // A development build with its own data runs next to the installed app instead of handing over to it.
+        var instance = AppInstance.FindOrRegisterForKey(App.HasOwnData ? "11cal development" : "11cal");
         if (!instance.IsCurrent)
         {
             // Starting the app again passes the reason on to the one that runs. The call must not block an STA thread.
@@ -34,13 +35,12 @@ public static class Program
         {
             var dispatcher = DispatcherQueue.GetForCurrentThread();
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(dispatcher));
-            var app = new App(args.FirstOrDefault());
+            var app = new App(string.Join(' ', args));
             instance.Activated += (_, e) =>
             {
                 // Holds the whole command line, starting with the path of the program.
                 var command = (e.Data as ILaunchActivatedEventArgs)?.Arguments ?? "";
-                var argument = new[] { CalendarArgument, BackgroundArgument }.FirstOrDefault(command.TrimEnd().EndsWith);
-                dispatcher.TryEnqueue(() => app.Open(argument));
+                dispatcher.TryEnqueue(() => app.Open(command));
             };
         });
     }

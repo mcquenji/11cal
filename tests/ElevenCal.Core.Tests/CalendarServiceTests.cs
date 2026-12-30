@@ -74,6 +74,107 @@ public sealed class CalendarServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Keeps_where_on_the_server_an_event_is()
+    {
+        var account = await NewService().AddCalDavAsync(AccountKind.CalDav, _server.Address, "ann", "secret");
+        var resource = Assert.Single(new CalendarStore(_folder).ReadEvents(account.Calendars[0].Id));
+        Assert.Equal(new Uri(_server.Address + "dav/ann/cal/work/a.ics"), resource.Url);
+        Assert.Equal("\"v1\"", resource.ETag);
+    }
+
+    [Fact]
+    public async Task Reads_the_cache_of_earlier_versions_and_replaces_it()
+    {
+        var service = NewService();
+        var account = await service.AddCalDavAsync(AccountKind.CalDav, _server.Address, "ann", "secret");
+        var id = account.Calendars[0].Id;
+        var store = new CalendarStore(_folder);
+        var file = Path.Combine(_folder, $"events-{id:N}.json");
+        await File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(store.ReadEvents(id).Select(r => r.Text)));
+        store.Data.Accounts[0].Calendars[0].FetchedFrom = null;
+        store.Data.Accounts[0].Calendars[0].FetchedTo = null;
+        store.Save();
+
+        var updated = NewService();
+        await updated.LoadCacheAsync();
+        Assert.Single(updated.EventsOn(Today));
+        Assert.Empty(Directory.GetFiles(_folder, "*.damaged"));
+        await updated.SyncAsync();
+        Assert.Equal(2, _server.Reports);
+        Assert.NotNull(new CalendarStore(_folder).ReadEvents(id)[0].Url);
+    }
+
+    [Fact]
+    public async Task Downloads_more_for_days_that_are_far_away()
+    {
+        var service = NewService();
+        await service.AddCalDavAsync(AccountKind.CalDav, _server.Address, "ann", "secret");
+        await service.AddIcsLinkAsync(_server.Address + "private-token/basic.ics");
+        await service.ExtendAsync(Today, Today.AddDays(7));
+        Assert.Equal(1, _server.Reports);
+
+        var (from, to) = (Today.AddYears(3), Today.AddYears(3).AddDays(6));
+        Assert.False(service.IsLoaded(from, to));
+        await service.ExtendAsync(from, to);
+        Assert.True(service.IsLoaded(from, to));
+        Assert.Equal(2, _server.Reports);
+        // The yearly event of the link was downloaded before, but not read this far.
+        Assert.Contains(service.EventsBetween(from, to), e => e.Title == "Birthday");
+
+        // The next page is there already.
+        await service.ExtendAsync(from.AddMonths(6), to.AddMonths(6));
+        await service.SyncAsync();
+        Assert.Equal(2, _server.Reports);
+    }
+
+    [Fact]
+    public async Task Far_away_days_stay_open_while_the_server_is_down()
+    {
+        var service = NewService();
+        await service.AddCalDavAsync(AccountKind.CalDav, _server.Address, "ann", "secret");
+        _server.Dispose();
+        await service.ExtendAsync(Today.AddYears(3), Today.AddYears(3));
+        Assert.False(service.IsLoaded(Today.AddYears(3), Today.AddYears(3)));
+        Assert.Single(service.EventsOn(Today));
+    }
+
+    [Fact]
+    public async Task Search_finds_every_word_and_each_series_once()
+    {
+        var service = NewService();
+        await service.AddIcsLinkAsync(_server.Address + "private-token/basic.ics");
+        var (upcoming, past) = service.Search("BIRTH mü");
+        Assert.Equal("Birthday", Assert.Single(upcoming).Title);
+        Assert.Equal("Birthday", Assert.Single(past).Title);
+        Assert.True(past[0].Start < upcoming[0].Start);
+        Assert.Empty(service.Search("birthday standup").Upcoming);
+        Assert.Empty(service.Search("  ").Upcoming);
+    }
+
+    [Fact]
+    public async Task Offers_meetings_shortly_before_and_while_they_run()
+    {
+        var clock = new Clock { Now = new DateTimeOffset(2026, 12, 30, 8, 45, 0, TimeSpan.Zero) };
+        _server.Day = "20261230";
+        var service = new CalendarService(new CalendarStore(_folder), _secrets, clock);
+        await service.AddIcsLinkAsync(_server.Address + "private-token/basic.ics");
+        Assert.Empty(service.MeetingsToJoin());
+        clock.Now = clock.Now.AddMinutes(5);
+        Assert.Equal("Zoom", Assert.Single(service.MeetingsToJoin()).MeetingService);
+        clock.Now = clock.Now.AddMinutes(69);
+        Assert.Single(service.MeetingsToJoin());
+        clock.Now = clock.Now.AddMinutes(1);
+        Assert.Empty(service.MeetingsToJoin());
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    [Fact]
     public async Task Never_writes_secrets_to_the_data_folder()
     {
         var service = NewService();
@@ -153,6 +254,7 @@ public sealed class CalendarServiceTests : IDisposable
         public string Address { get; }
         public string Tag { get; set; } = "1";
         public string Title { get; set; } = "Standup";
+        public string? Day { get; set; }
         public int Reports { get; private set; }
 
         public void Dispose() => _listener.Close();
@@ -181,11 +283,14 @@ public sealed class CalendarServiceTests : IDisposable
 
         private (int, string) Answer(HttpListenerRequest request, HttpListenerResponse response, bool signedIn)
         {
-            var today = DateTime.Now.ToString("yyyyMMdd");
+            var today = Day ?? DateTime.Now.ToString("yyyyMMdd");
             var ics = IcsReaderTests.Document(
-                $"X-WR-CALNAME:Feed\nBEGIN:VEVENT\nUID:a\nDTSTART:{today}T090000\nDURATION:PT1H\nSUMMARY:{Title}\nEND:VEVENT");
+                $"X-WR-CALNAME:Feed\nBEGIN:VEVENT\nUID:a\nDTSTART:{today}T090000\nDURATION:PT1H\nSUMMARY:{Title}\nLOCATION:https://zoom.us/j/123456789\nEND:VEVENT");
+            var feed = IcsReaderTests.Document(
+                "X-WR-CALNAME:Feed\nBEGIN:VEVENT\nUID:b\nDTSTART;VALUE=DATE:20200101\nRRULE:FREQ=YEARLY\nSUMMARY:Birthday\nLOCATION:München\nEND:VEVENT"
+                + ics[ics.IndexOf("\r\nBEGIN:VEVENT", StringComparison.Ordinal)..ics.LastIndexOf("\r\nEND:VCALENDAR", StringComparison.Ordinal)]);
             if (request.Url!.AbsolutePath == "/private-token/basic.ics")
-                return (200, ics);
+                return (200, feed);
             if (request.Url.AbsolutePath == "/page.html")
                 return (200, "<html></html>");
 
@@ -216,7 +321,7 @@ public sealed class CalendarServiceTests : IDisposable
                             """));
                 case ("REPORT", "/dav/ann/cal/work/"):
                     Reports++;
-                    return Multi(Entry("/dav/ann/cal/work/a.ics", $"<c:calendar-data>{ics}</c:calendar-data>"));
+                    return Multi(Entry("/dav/ann/cal/work/a.ics", $"<d:getetag>\"v1\"</d:getetag><c:calendar-data>{ics}</c:calendar-data>"));
                 default:
                     return (404, "");
             }

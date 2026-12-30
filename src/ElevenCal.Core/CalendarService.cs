@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 
 namespace ElevenCal.Core;
@@ -14,9 +15,14 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
     /// <summary>Unchanged calendars are still downloaded this often, because the synced range moves with today.</summary>
     private static readonly TimeSpan MaxCacheAge = TimeSpan.FromDays(7);
 
+    /// <summary>How long before its start a meeting is offered to join.</summary>
+    private static readonly TimeSpan JoinAhead = TimeSpan.FromMinutes(10);
+
     private readonly Dictionary<Guid, IReadOnlyList<EventOccurrence>> _events = [];
     private readonly Dictionary<Guid, string> _errors = [];
     private Task? _sync;
+    private DateOnly? _extendedFrom;
+    private DateOnly? _extendedTo;
 
     /// <summary>Raised when events, accounts or the sync state changed.</summary>
     public event Action? Changed;
@@ -27,9 +33,10 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
 
     public DateTimeOffset? LastSync { get; private set; }
 
-    public DateOnly RangeStart => Today.AddYears(-1);
+    /// <summary>The first day events are kept for. <see cref="ExtendAsync"/> moves it.</summary>
+    public DateOnly RangeStart => _extendedFrom is { } from && from < Today.AddYears(-1) ? from : Today.AddYears(-1);
 
-    public DateOnly RangeEnd => Today.AddYears(2);
+    public DateOnly RangeEnd => _extendedTo is { } to && to > Today.AddYears(2) ? to : Today.AddYears(2);
 
     public DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
 
@@ -43,6 +50,68 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
         .ThenBy(e => e.Title, StringComparer.CurrentCulture)
         .ToList();
 
+    public List<EventOccurrence> EventsBetween(DateOnly from, DateOnly to) =>
+        VisibleEvents.Where(e => e.FirstDay <= to && e.LastDay >= from).ToList();
+
+    /// <summary>Finds events that contain every word. Of a series only the next and the latest one count.</summary>
+    /// <returns>Events that are not over, soonest first, and past ones, latest first.</returns>
+    public (List<EventOccurrence> Upcoming, List<EventOccurrence> Past) Search(string text)
+    {
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+            return ([], []);
+
+        var now = time.GetLocalNow().DateTime;
+        var compare = CultureInfo.CurrentCulture.CompareInfo;
+        bool Contains(string? field, string word) => field is not null
+            && compare.IndexOf(field, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+        static object Series(EventOccurrence e) => e.Uid.Length > 0 ? (e.CalendarId, e.Uid) : e;
+
+        var found = VisibleEvents
+            .Where(e => words.All(w => Contains(e.Title, w) || Contains(e.Location, w) || Contains(e.Notes, w)))
+            .ToLookup(e => e.End > now);
+        return (
+            found[true].OrderBy(e => e.Start).DistinctBy(Series).ToList(),
+            found[false].OrderByDescending(e => e.Start).DistinctBy(Series).ToList());
+    }
+
+    /// <summary>Online meetings that are running or about to start, the ones to join now.</summary>
+    public List<EventOccurrence> MeetingsToJoin()
+    {
+        var now = time.GetLocalNow().DateTime;
+        return VisibleEvents
+            .Where(e => e.IsMeeting && !e.IsAllDay && e.Start - JoinAhead <= now && now < e.End)
+            .OrderBy(e => e.Start)
+            .ToList();
+    }
+
+    /// <summary>Whether the events of these days have been downloaded. Hidden calendars do not count.</summary>
+    public bool IsLoaded(DateOnly from, DateOnly to) => Accounts
+        .Where(a => a.Kind != AccountKind.IcsLink)
+        .SelectMany(a => a.Calendars)
+        .Where(c => c.IsVisible)
+        .All(c => Covers(c, from, to));
+
+    /// <summary>Makes sure that the events of these days are there, however far away they are.</summary>
+    public async Task ExtendAsync(DateOnly from, DateOnly to)
+    {
+        if (from >= RangeStart && to <= RangeEnd)
+            return;
+
+        // Whole years ahead, so that turning the page does not download again every time.
+        if (from < RangeStart)
+            _extendedFrom = new DateOnly(from.Year - 1, 1, 1);
+        if (to > RangeEnd)
+            _extendedTo = new DateOnly(to.Year + 1, 12, 31);
+
+        // What is running started with the old range.
+        if (_sync is { } running)
+            await running;
+        // Links and repeating events are complete already, they only have to be read further.
+        await LoadCacheAsync();
+        await SyncAsync();
+    }
+
     internal IEnumerable<EventOccurrence> VisibleEvents => Accounts
         .SelectMany(a => a.Calendars)
         .Where(c => c.IsVisible)
@@ -54,7 +123,14 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
     public async Task LoadCacheAsync()
     {
         foreach (var calendar in Accounts.SelectMany(a => a.Calendars).ToList())
-            _events[calendar.Id] = await Task.Run(() => Parse(calendar.Id, store.ReadEvents(calendar.Id)));
+        {
+            var before = _events.GetValueOrDefault(calendar.Id);
+            var events = await Task.Run(() => Parse(calendar.Id, store.ReadEvents(calendar.Id)));
+            // A sync may have brought something newer, or the account may be gone.
+            if (ReferenceEquals(before, _events.GetValueOrDefault(calendar.Id)) && FindCalendar(calendar.Id) is not null)
+                _events[calendar.Id] = events;
+        }
+
         Changed?.Invoke();
     }
 
@@ -191,7 +267,7 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
         foreach (var calendar in account.Calendars.Where(c => c.IsVisible))
         {
             if (await client.FetchAsync(url, IsStale(calendar) ? null : calendar.ChangeTag) is { } answer)
-                await StoreAsync(account, calendar, [answer.Document], answer.ChangeTag);
+                await StoreAsync(account, calendar, [new EventResource(answer.Document)], answer.ChangeTag, null, null);
         }
     }
 
@@ -204,21 +280,26 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
         foreach (var calendar in account.Calendars.Where(c => c.IsVisible).ToList())
         {
             var tag = remote.First(r => r.Url == calendar.Url).ChangeTag;
-            if (tag is not null && tag == calendar.ChangeTag && !IsStale(calendar))
+            var (from, to) = (RangeStart, RangeEnd);
+            var isComplete = Covers(calendar, _extendedFrom ?? DateOnly.MaxValue, _extendedTo ?? DateOnly.MinValue);
+            if (tag is not null && tag == calendar.ChangeTag && isComplete && !IsStale(calendar))
                 continue;
-            await StoreAsync(account, calendar, await client.FetchEventsAsync(calendar.Url!, RangeStart, RangeEnd), tag);
+            await StoreAsync(account, calendar, await client.FetchEventsAsync(calendar.Url!, from, to), tag, from, to);
         }
     }
 
-    private async Task StoreAsync(Account account, CalendarSource calendar, List<string> documents, string? tag)
+    private async Task StoreAsync(
+        Account account, CalendarSource calendar, List<EventResource> resources, string? tag, DateOnly? from, DateOnly? to)
     {
-        var events = await Task.Run(() => Parse(calendar.Id, documents));
+        var events = await Task.Run(() => Parse(calendar.Id, resources));
         // The account may have been removed while its events were on the way.
         if (!store.Data.Accounts.Contains(account))
             return;
 
-        store.WriteEvents(calendar.Id, documents);
+        store.WriteEvents(calendar.Id, resources);
         calendar.ChangeTag = tag;
+        calendar.FetchedFrom = from;
+        calendar.FetchedTo = to;
         calendar.FetchedAt = time.GetUtcNow();
         _events[calendar.Id] = events;
         Changed?.Invoke();
@@ -254,11 +335,15 @@ public sealed class CalendarService(CalendarStore store, ISecretStore secrets, T
         store.DeleteEvents(calendar.Id);
     }
 
+    /// <summary>False as well for events from before version 0.2, which did not keep where on the server they are.</summary>
+    private static bool Covers(CalendarSource calendar, DateOnly from, DateOnly to) =>
+        calendar.FetchedFrom <= from && calendar.FetchedTo >= to;
+
     private bool IsStale(CalendarSource calendar) =>
         calendar.FetchedAt is not { } fetched || time.GetUtcNow() - fetched > MaxCacheAge;
 
-    private IReadOnlyList<EventOccurrence> Parse(Guid calendarId, List<string> documents) =>
-        IcsReader.Read(documents, calendarId, RangeStart, RangeEnd, time.LocalTimeZone);
+    private IReadOnlyList<EventOccurrence> Parse(Guid calendarId, List<EventResource> resources) =>
+        IcsReader.Read(resources.Select(r => r.Text), calendarId, RangeStart, RangeEnd, time.LocalTimeZone);
 
     private string NextColor(int offset = 0) => Palette[(Accounts.Sum(a => a.Calendars.Count) + offset) % Palette.Length];
 

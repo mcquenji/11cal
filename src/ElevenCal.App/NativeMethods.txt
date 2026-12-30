@@ -15,6 +15,7 @@ GetDpiForMonitor
 GetDpiForWindow
 GetMessage
 GetMonitorInfo
+GetWindowPlacement
 GetWindowRect
 IUIAutomation
 IsWindowVisible

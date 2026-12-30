@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ElevenCal.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="11cal">
+
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TitleBar
+            x:Name="AppTitleBar"
+            Title="11cal"
+            BackRequested="OnBackRequested"
+            IsPaneToggleButtonVisible="True"
+            IsTabStop="False"
+            PaneToggleRequested="OnPaneToggleRequested">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///Assets/App.ico" />
+            </TitleBar.IconSource>
+            <TitleBar.Content>
+                <AutoSuggestBox
+                    x:Name="SearchBox"
+                    MinWidth="160"
+                    MaxWidth="420"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Search events"
+                    PlaceholderText="Search events"
+                    QueryIcon="Find"
+                    TextChanged="OnSearchChanged"
+                    ToolTipService.ToolTip="Search events (Ctrl+F)" />
+            </TitleBar.Content>
+        </TitleBar>
+
+        <Grid x:Name="Pages" Grid.Row="1" />
+    </Grid>
+</Window>

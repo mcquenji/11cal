@@ -37,6 +37,7 @@ public sealed partial class FlyoutWindow : Window
 
     private readonly CalendarService _calendars;
     private readonly CalendarStore _store;
+    private readonly Action<DateOnly> _showCalendar;
     private readonly Action _showSettings;
     private readonly HWND _window;
     private readonly SUBCLASSPROC _windowProc;
@@ -50,13 +51,16 @@ public sealed partial class FlyoutWindow : Window
     private DateOnly _selected;
     private List<object> _shown = [];
 
-    internal FlyoutWindow(CalendarService calendars, CalendarStore store, Action showSettings)
+    internal FlyoutWindow(CalendarService calendars, CalendarStore store, Action<DateOnly> showCalendar, Action showSettings)
     {
         _calendars = calendars;
         _store = store;
+        _showCalendar = showCalendar;
         _showSettings = showSettings;
         CreatedOn = _selected = calendars.Today;
         InitializeComponent();
+        // On its own a window only does this once it is activated, which Windows can refuse.
+        Bindings.Update();
 
         _window = new HWND(WinRT.Interop.WindowNative.GetWindowHandle(this));
         _windowProc = OnWindowMessage;
@@ -66,7 +70,7 @@ public sealed partial class FlyoutWindow : Window
         presenter.IsResizable = false;
         presenter.IsMinimizable = false;
         presenter.IsMaximizable = false;
-        presenter.IsAlwaysOnTop = true;
+        presenter.IsAlwaysOnTop = !App.IsBackgroundTest;
         presenter.SetBorderAndTitleBar(true, false);
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
@@ -190,6 +194,8 @@ public sealed partial class FlyoutWindow : Window
 
     private void TakeFocus()
     {
+        if (App.IsBackgroundTest)
+            return;
         // Windows only lets the process that received the last input take the focus. The click on the clock went to
         // the taskbar's process, so send an empty mouse input of our own first.
         PInvoke.SendInput([new INPUT { type = INPUT_TYPE.INPUT_MOUSE }], Marshal.SizeOf<INPUT>());
@@ -204,7 +210,7 @@ public sealed partial class FlyoutWindow : Window
         {
             unsafe
             {
-                ((WINDOWPOS*)lParam.Value)->hwndInsertAfter = _taskbar;
+                ((WINDOWPOS*)lParam.Value)->hwndInsertAfter = App.IsBackgroundTest ? App.Bottom : _taskbar;
             }
         }
 
@@ -229,49 +235,20 @@ public sealed partial class FlyoutWindow : Window
         WelcomePanel.Visibility = hasAccounts ? Visibility.Collapsed : Visibility.Visible;
         AgendaList.Visibility = hasAccounts ? Visibility.Visible : Visibility.Collapsed;
 
-        var days = BuildAgenda();
+        var days = AgendaDay.Build(_calendars, _selected, DaysAhead + 1, DateTime.Now);
         // Replacing the list loses the scroll position and open details, so only do it for a visible change.
-        var keys = days.SelectMany(d => d.Select(i => i.Key).Prepend(d.Heading + d.Note)).ToList();
+        var keys = AgendaDay.KeysOf(days);
         if (keys.SequenceEqual(_shown))
             return;
         _shown = keys;
         AgendaSource.Source = days;
     }
 
-    private List<AgendaDay> BuildAgenda()
-    {
-        var culture = CultureInfo.CurrentCulture;
-        var today = _calendars.Today;
-        var now = DateTime.Now;
-        var days = new List<AgendaDay>();
-        for (var offset = 0; offset <= DaysAhead; offset++)
-        {
-            var day = _selected.AddDays(offset);
-            // A running event is listed on the selected day and on the day it starts, not on every day in between.
-            var events = _calendars.EventsOn(day).Where(e => offset == 0 || e.FirstDay == day).ToList();
-            if (offset > 0 && events.Count == 0)
-                continue;
-
-            var note = events.Count > 0 ? ""
-                : day < _calendars.RangeStart || day > _calendars.RangeEnd ? $"Only events from {_calendars.RangeStart:d} to {_calendars.RangeEnd:d} are synced."
-                : "No events";
-            days.Add(new AgendaDay(
-                AgendaText.Heading(day, today, culture), note,
-                events.Select(e => new AgendaItem(e, day, _calendars.FindCalendar(e.CalendarId), now))));
-        }
-
-        return days;
-    }
-
     private void RefreshStatus()
     {
-        var failed = _calendars.Accounts.Where(a => _calendars.ErrorOf(a) is not null).ToList();
-        StatusText.Text = _calendars.Accounts.Count == 0 ? ""
-            : _calendars.IsSyncing ? "Syncing…"
-            : failed.Count > 0 ? $"Could not sync {string.Join(", ", failed.Select(a => a.Name))}"
-            : _calendars.LastSync is { } last ? $"Synced at {last:t}"
-            : "";
-        ToolTipService.SetToolTip(StatusText, failed.Count > 0 ? string.Join("\n", failed.Select(_calendars.ErrorOf)) : null);
+        var status = SyncStatus.Of(_calendars);
+        StatusText.Text = status.Text;
+        ToolTipService.SetToolTip(StatusText, status.Details);
         SyncButton.IsEnabled = !_calendars.IsSyncing && _calendars.Accounts.Count > 0;
     }
 
@@ -321,6 +298,7 @@ public sealed partial class FlyoutWindow : Window
             return;
         _selected = DateOnly.FromDateTime(args.AddedDates[0].LocalDateTime);
         Refresh();
+        _ = _calendars.ExtendAsync(_selected, _selected.AddDays(DaysAhead));
     }
 
     private void OnTodayClick(object sender, RoutedEventArgs e) => ShowToday();
@@ -346,13 +324,15 @@ public sealed partial class FlyoutWindow : Window
 
     private void OnEventClick(object sender, ItemClickEventArgs e) => ((AgendaItem)e.ClickedItem).ToggleDetails();
 
-    private async void OnOpenLink(object sender, RoutedEventArgs e)
-    {
-        if (((Button)sender).Tag is Uri link)
-            await Launcher.LaunchUriAsync(link);
-    }
+    private void OnOpenLink(object sender, RoutedEventArgs e) => LinkLauncher.Open((EventOccurrence)((Button)sender).Tag);
 
     private void OnSyncClick(object sender, RoutedEventArgs e) => _ = _calendars.SyncAsync();
+
+    private void OnCalendarClick(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        _showCalendar(_selected);
+    }
 
     private void OnSettingsClick(object sender, RoutedEventArgs e)
     {

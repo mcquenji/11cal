@@ -17,6 +17,34 @@ public static class AgendaText
     public static string LongDay(DateOnly day, CultureInfo culture) =>
         $"{day.ToString("dddd", culture)}, {day.ToString(culture.DateTimeFormat.MonthDayPattern, culture)}";
 
+    /// <summary>When the event takes place, with its day, for a place that does not show the day already.</summary>
+    public static string FullWhen(EventOccurrence e, DateOnly today, CultureInfo culture)
+    {
+        var day = e.FirstDay.Year == today.Year || Math.Abs(e.FirstDay.DayNumber - today.DayNumber) < 180
+            ? LongDay(e.FirstDay, culture)
+            : e.FirstDay.ToString("D", culture);
+        return $"{day}\n{When(e, e.FirstDay, culture)}";
+    }
+
+    /// <summary>When a reminder comes, for example "15 minutes before" or "1 day before, 18:00".</summary>
+    public static string Reminder(EventOccurrence e, DateTime due, CultureInfo culture)
+    {
+        static string Count(int number, string unit) => $"{number} {unit}{(number == 1 ? "" : "s")} before";
+
+        var before = e.Start - due;
+        if (e.IsAllDay || before.TotalDays >= 2)
+        {
+            var days = e.FirstDay.DayNumber - DateOnly.FromDateTime(due).DayNumber;
+            return days > 0 ? $"{Count(days, "day")}, {due.ToString("t", culture)}" : $"At {due.ToString("t", culture)}";
+        }
+
+        return before == TimeSpan.Zero ? "At the start"
+            : before < TimeSpan.Zero || before.TotalMinutes % 1 != 0 ? $"At {due.ToString("t", culture)}"
+            : before.TotalDays == 1 ? Count(1, "day")
+            : before.TotalMinutes % 60 == 0 ? Count((int)before.TotalHours, "hour")
+            : Count((int)before.TotalMinutes, "minute");
+    }
+
     /// <summary>When the event takes place, seen from one of the days it touches.</summary>
     public static string When(EventOccurrence e, DateOnly day, CultureInfo culture)
     {

@@ -42,22 +42,44 @@ public sealed class CalendarSource
     public string? ChangeTag { get; set; }
 
     public DateTimeOffset? FetchedAt { get; set; }
+
+    /// <summary>The days the downloaded events cover. Null for ICS links, which always hold everything.</summary>
+    public DateOnly? FetchedFrom { get; set; }
+
+    public DateOnly? FetchedTo { get; set; }
 }
+
+/// <summary>A piece of iCalendar text as it was downloaded: one entry of a CalDAV server, or a whole ICS link.</summary>
+/// <param name="Url">Address of the entry on the server, null for ICS links.</param>
+/// <param name="ETag">Version of the entry on the server.</param>
+public sealed record EventResource(string Text, Uri? Url = null, string? ETag = null);
 
 /// <summary>One occurrence of an event, in local time. <see cref="End"/> is exclusive.</summary>
 public sealed record EventOccurrence
 {
     public required Guid CalendarId { get; init; }
+
+    /// <summary>The same for all occurrences of a series.</summary>
+    public string Uid { get; init; } = "";
+
     public required string Title { get; init; }
     public required DateTime Start { get; init; }
     public required DateTime End { get; init; }
     public required bool IsAllDay { get; init; }
     public string? Location { get; init; }
+
+    /// <summary>The location for a short overview. A bare link says nothing there, and has its own button.</summary>
+    public string? Place => Location is { } l && l.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !l.Any(char.IsWhiteSpace) ? null : Location;
     public string? Notes { get; init; }
     public Uri? Link { get; init; }
 
-    /// <summary>Whether <see cref="Link"/> joins an online meeting.</summary>
-    public bool IsMeeting { get; init; }
+    /// <summary>The service whose online meeting <see cref="Link"/> joins, null for any other link.</summary>
+    public string? MeetingService { get; init; }
+
+    public bool IsMeeting => MeetingService is not null;
+
+    /// <summary>How often the event repeats, for example "Every 2 weeks". Null when it does not.</summary>
+    public string? Repeats { get; init; }
 
     /// <summary>When the calendar asks to be reminded of this occurrence, in local time.</summary>
     public IReadOnlyList<DateTime> Reminders { get; init; } = [];
@@ -66,6 +88,10 @@ public sealed record EventOccurrence
 
     /// <summary>An event that ends at midnight does not touch the day that begins there.</summary>
     public DateOnly LastDay => DateOnly.FromDateTime(End > Start ? End.AddTicks(-1) : Start);
+
+    /// <summary>Whether both are the same occurrence, also when one of them was read again since.</summary>
+    public bool IsSame(EventOccurrence other) =>
+        CalendarId == other.CalendarId && Uid == other.Uid && Start == other.Start && Title == other.Title;
 
     public bool OccursOn(DateOnly day) => FirstDay <= day && day <= LastDay;
 }

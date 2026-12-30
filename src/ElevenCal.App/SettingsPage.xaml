@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ElevenCal.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls">
+
+    <!--  Its cards report a different width once scrolled out of view, so the scroller sets the width.  -->
+    <ScrollViewer SizeChanged="OnScrollerSizeChanged">
+        <StackPanel x:Name="Column" MaxWidth="1000" Padding="36,16,36,36" Spacing="4">
+            <TextBlock Margin="0,0,0,16" Style="{StaticResource TitleTextBlockStyle}" Text="Settings" />
+            <InfoBar
+                Margin="0,0,0,12"
+                IsClosable="False"
+                IsOpen="True"
+                Message="Click the clock in the taskbar to see your day." />
+
+            <TextBlock Margin="0,12,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Accounts" />
+            <controls:SettingsCard Description="iCloud, Google, Outlook, Nextcloud and other CalDAV servers or calendar links" Header="Add a calendar account">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE787;" />
+                </controls:SettingsCard.HeaderIcon>
+                <Button Click="OnAddClick" Content="Add account" Style="{StaticResource AccentButtonStyle}" />
+            </controls:SettingsCard>
+            <StackPanel x:Name="AccountsPanel" Spacing="4" />
+
+            <TextBlock Margin="0,24,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="General" />
+            <controls:SettingsCard Description="The clock opens the Windows calendar while 11cal is not running" Header="Start with Windows">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE7E8;" />
+                </controls:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="StartupSwitch" Toggled="OnStartupToggled" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Description="Shows a notification at the times set in your calendars" Header="Reminders">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xEA8F;" />
+                </controls:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="RemindersSwitch" Toggled="OnRemindersToggled" />
+            </controls:SettingsCard>
+            <controls:SettingsCard x:Name="UpdateCard">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE895;" />
+                </controls:SettingsCard.HeaderIcon>
+                <Button x:Name="UpdateButton" Click="OnUpdateClick" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Description="Gives the clock back to the Windows calendar" Header="Quit 11cal">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xF3B1;" />
+                </controls:SettingsCard.HeaderIcon>
+                <Button Click="OnQuitClick" Content="Quit" />
+            </controls:SettingsCard>
+            <HyperlinkButton Margin="-11,12,0,0" Content="About 11cal" NavigateUri="https://11cal.mcquenji.dev" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -7,6 +7,9 @@ public sealed class AppData
 {
     public List<Account> Accounts { get; init; } = [];
     public bool IsMonthCollapsed { get; set; }
+    public CalendarMode Mode { get; set; } = CalendarMode.Week;
+    public bool IsSidebarHidden { get; set; }
+    public WindowPlacement? Window { get; set; }
     public bool ShowReminders { get; set; } = true;
 
     /// <summary>Reminders due before this were shown, or came too late. See <see cref="ReminderSchedule"/>.</summary>
@@ -15,6 +18,9 @@ public sealed class AppData
     /// <summary>Reminders shown after <see cref="RemindersSince"/>, with the local time they were due.</summary>
     public Dictionary<string, DateTime> ShownReminders { get; init; } = [];
 }
+
+/// <summary>Where the calendar window was when it was closed, in pixels. Maximized windows keep their normal size.</summary>
+public sealed record WindowPlacement(int X, int Y, int Width, int Height, bool IsMaximized);
 
 /// <summary>Keeps accounts and the last downloaded events on disk, so the agenda is there at once and offline.</summary>
 public sealed class CalendarStore
@@ -40,9 +46,12 @@ public sealed class CalendarStore
 
     public void Save() => WriteFile(DataPath, Data);
 
-    public List<string> ReadEvents(Guid calendarId) => ReadFile<List<string>>(EventsPath(calendarId)) ?? [];
+    public List<EventResource> ReadEvents(Guid calendarId) => (ReadFile<List<JsonElement>>(EventsPath(calendarId)) ?? [])
+        // Up to version 0.1 only the text was kept.
+        .Select(e => e.ValueKind == JsonValueKind.String ? new EventResource(e.GetString()!) : e.Deserialize<EventResource>(Json)!)
+        .ToList();
 
-    public void WriteEvents(Guid calendarId, List<string> documents) => WriteFile(EventsPath(calendarId), documents);
+    public void WriteEvents(Guid calendarId, List<EventResource> events) => WriteFile(EventsPath(calendarId), events);
 
     public void DeleteEvents(Guid calendarId) => File.Delete(EventsPath(calendarId));
 

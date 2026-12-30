@@ -90,11 +90,11 @@ public sealed class CalDavClient : IDisposable
     }
 
     /// <summary>Downloads every event resource that touches the range. A recurring event comes as one resource.</summary>
-    public async Task<List<string>> FetchEventsAsync(Uri calendar, DateOnly from, DateOnly to, CancellationToken cancel = default)
+    public async Task<List<EventResource>> FetchEventsAsync(Uri calendar, DateOnly from, DateOnly to, CancellationToken cancel = default)
     {
         static string Utc(DateOnly day) => day.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + "T000000Z";
         var query = new XElement(Cal + "calendar-query",
-            new XElement(Dav + "prop", new XElement(Cal + "calendar-data")),
+            new XElement(Dav + "prop", new XElement(Dav + "getetag"), new XElement(Cal + "calendar-data")),
             new XElement(Cal + "filter",
                 new XElement(Cal + "comp-filter", new XAttribute("name", "VCALENDAR"),
                     new XElement(Cal + "comp-filter", new XAttribute("name", "VEVENT"),
@@ -102,9 +102,10 @@ public sealed class CalDavClient : IDisposable
 
         var resources = await SendAsync(new HttpMethod("REPORT"), calendar, 1, query, cancel);
         return resources
-            .Select(r => r.Props.Element(Cal + "calendar-data")?.Value)
-            .Where(text => !string.IsNullOrWhiteSpace(text))
-            .ToList()!;
+            .Select(r => new EventResource(
+                r.Props.Element(Cal + "calendar-data")?.Value ?? "", r.Url, r.Props.Element(Dav + "getetag")?.Value.Trim()))
+            .Where(r => !string.IsNullOrWhiteSpace(r.Text))
+            .ToList();
     }
 
     private Task<List<Resource>> PropFindAsync(Uri url, int depth, CancellationToken cancel, params XName[] props) =>

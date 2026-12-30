@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using ElevenCal.Core;
 using Microsoft.Win32;
@@ -12,12 +15,33 @@ namespace ElevenCal;
 /// Shows reminders as Windows notifications. Uses the API built into Windows, because the one of the Windows App SDK
 /// depends on a package that this app does not install.
 /// </summary>
-internal static class ReminderToasts
+internal static partial class ReminderToasts
 {
     private const string AppId = "McQuenji.11cal";
     private const string AppPath = @"Software\Classes\AppUserModelId\" + AppId;
     private const string Protocol = "elevencal";
     private const string ProtocolPath = @"Software\Classes\" + Protocol;
+
+    /// <summary>Points a click on the notification to its event. The same text comes back through the command line.</summary>
+    private static string LinkTo(EventOccurrence e) =>
+        $"{Protocol}:event/{e.CalendarId:N}/{e.Start:yyyyMMdd'T'HHmmss}/{Fingerprint(e)}";
+
+    /// <summary>Finds the event of a link. The link could come from any website, so nothing but its exact form counts.</summary>
+    public static EventOccurrence? Find(string link, CalendarService calendars)
+    {
+        if (EventLink().Match(link) is not { Success: true } match
+            || !DateTime.TryParseExact(match.Groups[2].Value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+            return null;
+        var calendar = Guid.ParseExact(match.Groups[1].Value, "N");
+        return calendars.EventsOn(DateOnly.FromDateTime(start))
+            .FirstOrDefault(e => e.CalendarId == calendar && e.Start == start && Fingerprint(e) == match.Groups[3].Value);
+    }
+
+    private static string Fingerprint(EventOccurrence e) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(e.Uid + e.Title)))[..16];
+
+    [GeneratedRegex("elevencal:event/([0-9a-f]{32})/([0-9]{8}T[0-9]{6})/([0-9a-f]{16})(?![0-9a-f])")]
+    private static partial Regex EventLink();
 
     public static void Register()
     {
@@ -29,13 +53,13 @@ internal static class ReminderToasts
         }
 
         // A click goes through a link, because Windows does not report clicks on a snoozed notification, or on one from
-        // before a restart, to the running app. The command ignores the rest of the link, which any website could write.
+        // before a restart, to the running app. See Find for what the app does with the link.
         using (var key = Registry.CurrentUser.CreateSubKey(ProtocolPath))
         {
             key.SetValue("", "11cal");
             key.SetValue("URL Protocol", "");
             using var command = key.CreateSubKey(@"shell\open\command");
-            command.SetValue("", $"\"{Environment.ProcessPath}\" {Program.CalendarArgument}");
+            command.SetValue("", $"\"{Environment.ProcessPath}\" {Program.CalendarArgument} \"%1\"");
         }
     }
 
@@ -88,14 +112,14 @@ internal static class ReminderToasts
         if (e.IsMeeting)
         {
             actions.Add(new XElement("action", new XAttribute("activationType", "protocol"),
-                new XAttribute("arguments", e.Link!.AbsoluteUri), new XAttribute("content", "Join")));
+                new XAttribute("arguments", LinkLauncher.AddressOf(e)!.OriginalString), new XAttribute("content", "Join")));
         }
 
         return new XElement("toast", new XAttribute("scenario", "reminder"), 
-            new XAttribute("activationType", "protocol"), new XAttribute("launch", Protocol + ":calendar"),
+            new XAttribute("activationType", "protocol"), new XAttribute("launch", LinkTo(e)),
             new XElement("visual", new XElement("binding", new XAttribute("template", "ToastGeneric"),
                 new XElement("text", e.Title), new XElement("text", when),
-                e.Location is { } location && !location.StartsWith("http") ? new XElement("text", location) : null)),
+                e.Place is { } place ? new XElement("text", place) : null)),
             actions,
             new XElement("audio", new XAttribute("src", "ms-winsoundevent:Notification.Reminder")));
 

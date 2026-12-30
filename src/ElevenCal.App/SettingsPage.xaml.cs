@@ -1,18 +1,14 @@
 using CommunityToolkit.WinUI.Controls;
 using ElevenCal.Core;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
-using Windows.Graphics;
-using Windows.Win32;
-using Windows.Win32.Foundation;
 
 namespace ElevenCal;
 
-public sealed partial class SettingsWindow : Window
+public sealed partial class SettingsPage : UserControl
 {
     private readonly CalendarService _calendars;
     private readonly CalendarStore _store;
@@ -20,40 +16,27 @@ public sealed partial class SettingsWindow : Window
     private readonly Action _quit;
     private readonly Dictionary<Account, AccountCard> _cards = [];
 
-    internal SettingsWindow(CalendarService calendars, CalendarStore store, Updater updater, Action quit)
+    internal SettingsPage(CalendarService calendars, CalendarStore store, Updater updater, Action quit)
     {
         _calendars = calendars;
         _store = store;
         _updater = updater;
         _quit = quit;
         InitializeComponent();
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
-        AppWindow.SetIcon("Assets/App.ico");
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-
-        var scale = PInvoke.GetDpiForWindow(Handle) / 96.0;
-        AppWindow.Resize(new SizeInt32((int)(820 * scale), (int)(680 * scale)));
 
         StartupSwitch.IsOn = StartupSetting.IsEnabled;
         RemindersSwitch.IsOn = store.Data.ShowReminders;
         _calendars.Changed += Refresh;
         _updater.Changed += RefreshUpdate;
-        Closed += (_, _) =>
-        {
-            _calendars.Changed -= Refresh;
-            _updater.Changed -= RefreshUpdate;
-        };
         Refresh();
         RefreshUpdate();
     }
 
-    private HWND Handle => new(WinRT.Interop.WindowNative.GetWindowHandle(this));
-
-    public void BringToFront()
+    /// <summary>The page is gone for good after this.</summary>
+    public void Close()
     {
-        Activate();
-        PInvoke.SetForegroundWindow(Handle);
+        _calendars.Changed -= Refresh;
+        _updater.Changed -= RefreshUpdate;
     }
 
     private void Refresh()
@@ -93,14 +76,16 @@ public sealed partial class SettingsWindow : Window
             _ = _updater.CheckAsync(force: true);
     }
 
+    private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e) => Column.Width = Math.Min(e.NewSize.Width, Column.MaxWidth);
+
     private async void OnAddClick(object sender, RoutedEventArgs e) =>
-        await new AddAccountDialog(_calendars) { XamlRoot = Root.XamlRoot }.ShowAsync();
+        await new AddAccountDialog(_calendars) { XamlRoot = XamlRoot }.ShowAsync();
 
     private async Task ConfirmRemoveAsync(Account account)
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot,
+            XamlRoot = XamlRoot,
             Title = $"Remove {account.Name}?",
             Content = "Its events and password are deleted from this PC. Nothing changes on the server.",
             PrimaryButtonText = "Remove",

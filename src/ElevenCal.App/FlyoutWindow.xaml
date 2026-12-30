@@ -47,19 +47,28 @@
                 </Setter>
             </Style>
 
-            <Style x:Key="FooterButton" BasedOn="{StaticResource SubtleButtonStyle}" TargetType="Button">
-                <Setter Property="Width" Value="32" />
-                <Setter Property="Height" Value="32" />
-                <Setter Property="Padding" Value="0" />
-            </Style>
-
             <DataTemplate x:Key="EventTemplate" x:DataType="local:AgendaItem">
                 <Grid Padding="0,6" ColumnSpacing="10" Opacity="{x:Bind Opacity}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="4" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Rectangle Fill="{x:Bind Brush}" RadiusX="2" RadiusY="2" />
+                    <Button
+                        Grid.Column="2"
+                        VerticalAlignment="Top"
+                        AutomationProperties.Name="{x:Bind JoinText}"
+                        Click="OnOpenLink"
+                        Style="{x:Bind JoinStyle}"
+                        Tag="{x:Bind Event}"
+                        ToolTipService.ToolTip="{x:Bind JoinText}"
+                        Visibility="{x:Bind JoinVisibility}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="14" Glyph="&#xE714;" />
+                            <TextBlock Text="Join" />
+                        </StackPanel>
+                    </Button>
                     <StackPanel Grid.Column="1">
                         <TextBlock
                             MaxLines="{x:Bind MaxLines, Mode=OneWay}"
@@ -104,8 +113,8 @@
                             <Button
                                 Click="OnOpenLink"
                                 Content="Open link"
-                                Tag="{x:Bind Link}"
-                                ToolTipService.ToolTip="{x:Bind Link}"
+                                Tag="{x:Bind Event}"
+                                ToolTipService.ToolTip="{x:Bind Event.Link}"
                                 Visibility="{x:Bind LinkVisibility}" />
                         </StackPanel>
                     </StackPanel>
@@ -240,6 +249,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
                 x:Name="StatusText"
@@ -248,19 +258,27 @@
                 Style="{StaticResource CaptionTextBlockStyle}"
                 TextTrimming="CharacterEllipsis" />
             <Button
-                x:Name="SyncButton"
                 Grid.Column="1"
+                AutomationProperties.Name="Open calendar"
+                Click="OnCalendarClick"
+                Style="{StaticResource IconButtonStyle}"
+                ToolTipService.ToolTip="Open calendar">
+                <FontIcon FontSize="14" Glyph="&#xE8A7;" />
+            </Button>
+            <Button
+                x:Name="SyncButton"
+                Grid.Column="2"
                 AutomationProperties.Name="Sync now"
                 Click="OnSyncClick"
-                Style="{StaticResource FooterButton}"
+                Style="{StaticResource IconButtonStyle}"
                 ToolTipService.ToolTip="Sync now">
                 <FontIcon FontSize="14" Glyph="&#xE895;" />
             </Button>
             <Button
-                Grid.Column="2"
+                Grid.Column="3"
                 AutomationProperties.Name="Settings"
                 Click="OnSettingsClick"
-                Style="{StaticResource FooterButton}"
+                Style="{StaticResource IconButtonStyle}"
                 ToolTipService.ToolTip="Settings">
                 <FontIcon FontSize="14" Glyph="&#xE713;" />
             </Button>
