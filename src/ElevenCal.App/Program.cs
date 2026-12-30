@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Velopack;
 using Windows.ApplicationModel.Activation;
+using Windows.Win32;
+using Windows.Win32.System.Recovery;
 
 namespace ElevenCal;
 
@@ -29,6 +31,15 @@ public static class Program
             var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
             Task.Run(() => instance.RedirectActivationToAsync(activation).AsTask()).Wait();
             return;
+        }
+
+        // After a crash Windows starts the app again, or the clock would open the Windows calendar from then on. It only
+        // does so for an app that ran for a minute, so a crash at start does not repeat forever. A development build
+        // is left out, because it would come back without its environment and use the real accounts.
+        if (!App.HasOwnData)
+        {
+            PInvoke.RegisterApplicationRestart(BackgroundArgument,
+                REGISTER_APPLICATION_RESTART_FLAGS.RESTART_NO_PATCH | REGISTER_APPLICATION_RESTART_FLAGS.RESTART_NO_REBOOT);
         }
 
         Application.Start(_ =>

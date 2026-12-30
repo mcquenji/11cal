@@ -16,7 +16,7 @@ Replaces the calendar behind the Windows 11 taskbar clock with one that shows yo
 
 Download the installer from [11cal.mcquenji.dev](https://11cal.mcquenji.dev). Then add your accounts, and turn on "Start with Windows" in the settings. The settings open from the gear in the calendar. The calendar opens from the Start menu or with the button at the bottom of the flyout.
 
-11cal updates itself: it checks the GitHub releases every six hours and installs a new version while no window of it is open. Uninstalling it from the Windows settings also removes its accounts, passwords and cached events.
+11cal updates itself: it checks the GitHub releases every six hours and installs a new version while no window of it is open. If it crashes, Windows starts it again. Uninstalling it from the Windows settings also removes its accounts, passwords and cached events.
 
 ## How it works
 

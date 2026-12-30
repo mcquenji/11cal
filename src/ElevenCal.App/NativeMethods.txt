@@ -23,6 +23,7 @@ MSLLHOOKSTRUCT
 MonitorFromPoint
 MonitorFromWindow
 PostThreadMessage
+RegisterApplicationRestart
 SendInput
 SetForegroundWindow
 SetTimer
