@@ -27,6 +27,8 @@
   --soft: #47636D;
   --line: #C9DBDD;
   --link: #0A5F7D;
+  --frame: rgba(4, 32, 44, .16);
+  --hover: rgba(4, 32, 44, .06);
   /* the flyout, in the colours of the Windows ones */
   --acrylic: rgba(238, 243, 247, .82);
   --layer: rgba(255, 255, 255, .42);
@@ -35,6 +37,7 @@
   --fly-dim: #8C9296;
   --fly-line: rgba(0, 0, 0, .09);
   --fly-hover: rgba(0, 0, 0, .05);
+  --fly-field: rgba(255, 255, 255, .6);
   --today: #0A5F7D;
   --on-today: #FFF;
 }
@@ -45,6 +48,8 @@
     --soft: #A3BEC4;
     --line: #1F4351;
     --link: #7FDCCB;
+    --frame: rgba(255, 255, 255, .14);
+    --hover: rgba(255, 255, 255, .07);
     --acrylic: rgba(32, 36, 40, .78);
     --layer: rgba(255, 255, 255, .035);
     --fly-text: #FFF;
@@ -52,6 +57,7 @@
     --fly-dim: #858B8F;
     --fly-line: rgba(255, 255, 255, .09);
     --fly-hover: rgba(255, 255, 255, .07);
+    --fly-field: rgba(255, 255, 255, .06);
     --today: #7FDCCB;
     --on-today: #06222C;
   }
@@ -162,7 +168,9 @@ h1 {
 .bar { flex: none; display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 16px; }
 .bar small { font-size: 12px; color: var(--fly-soft); }
 .bar button { border-radius: 4px; padding: 4px 6px; margin-left: -6px; }
-.bar button:hover, .nav:hover { background: var(--fly-hover); }
+.bar button:hover, .bar a:hover, .nav:hover { background: var(--fly-hover); }
+.bar a { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; border-radius: 4px; color: inherit; }
+.bar svg { width: 16px; height: 16px; }
 .month { flex: none; padding: 6px 4px 8px; background: var(--layer); border-block: 1px solid var(--fly-line); }
 .month header { display: flex; align-items: center; height: 44px; padding: 0 12px; font-weight: 600; }
 .month header span { flex: 1; }
@@ -176,6 +184,24 @@ h1 {
 .day[aria-pressed=true]:not(.today) { box-shadow: inset 0 0 0 1px var(--today); }
 .dots { position: absolute; inset: auto 0 5px; display: flex; justify-content: center; gap: 2px; }
 .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--c); }
+.quick { flex: none; padding: 10px 12px; background: var(--layer); border-bottom: 1px solid var(--fly-line); }
+.quick input {
+  width: 100%;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--fly-line);
+  border-bottom-color: var(--fly-dim);
+  border-radius: 4px;
+  background: var(--fly-field);
+  color: inherit;
+  font: inherit;
+}
+.quick input::placeholder { color: var(--fly-soft); opacity: 1; }
+.quick input:focus { outline: 0; border-bottom: 2px solid var(--today); }
+.quick div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; font-size: 12px; line-height: 16px; }
+.quick div[hidden] { display: none; }
+.quick button { padding: 5px 14px; border: 1px solid var(--fly-line); border-radius: 4px; background: var(--fly-field); font-size: 14px; line-height: 20px; }
+.quick button:hover { background: var(--fly-hover); }
 .agenda { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 10px; background: var(--layer); border-bottom: 1px solid var(--fly-line); scrollbar-width: thin; }
 .agenda h3 { padding: 12px 4px 6px; font-size: 14px; font-weight: 600; }
 .event { position: relative; padding: 5px 0 5px 18px; }
@@ -189,6 +215,22 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 40px; }
 section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 32px 64px; padding: 96px 0 0; }
 h2 { font: 600 34px/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.015em; text-wrap: balance; }
 section p { color: var(--soft); max-width: 36em; }
+/* Pictures of the app */
+picture { display: block; }
+.shot, .window img { display: block; width: 100%; height: auto; border: 1px solid var(--frame); border-radius: 8px; }
+.window { display: block; padding-top: 112px; }
+.window header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px 64px; margin-bottom: 32px; }
+.window header p { margin-top: 12px; }
+.window img { box-shadow: 0 32px 64px -12px rgba(4, 32, 44, .32), 0 2px 21px rgba(4, 32, 44, .12); }
+.window [role=tabpanel][hidden] { display: none; }
+.views { display: flex; gap: 4px; margin: 0 -12px -8px; }
+.views button { position: relative; padding: 8px 12px 10px; border-radius: 4px; }
+.views button:hover { background: var(--hover); }
+.views button[aria-selected=true]::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 18px; height: 3px; margin-left: -9px; border-radius: 2px; background: var(--link); }
+.feature { align-items: center; }
+.feature h2 + p { margin-top: 16px; }
+.feature p + p { margin-top: 12px; }
+
 dl { margin: 0; }
 dl div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4px 24px; padding: 15px 0; border-bottom: 1px solid var(--line); }
 dl div:first-child { padding-top: 6px; }
@@ -214,6 +256,9 @@ footer nav { display: flex; gap: 24px; }
 }
 @media (max-width: 560px) {
   .lead { font-size: 18px; }
+  .window { padding-top: 72px; }
+  /* The text in a picture has to stay readable, so it shows less instead of getting smaller. */
+  .shot { height: 400px; object-fit: cover; object-position: var(--focus, 50%) 0; }
   .facts, dl div { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -255,8 +300,12 @@ footer nav { display: flex; gap: 24px; }
           <button class="nav" id="next" aria-label="Next month">▼</button></header>
         <div class="days" id="days"></div>
       </div>
+      <form class="quick" id="quick" autocomplete="off">
+        <input id="text" aria-label="Add event" placeholder="Add event, e.g. Lunch Fri 12:30" maxlength="80">
+        <div id="found" hidden><span id="when" aria-live="polite"></span><button>Add</button></div>
+      </form>
       <div class="agenda" id="agenda" tabindex="0" aria-label="Agenda"></div>
-      <div class="bar"><small id="synced"></small></div>
+      <div class="bar"><small id="synced"></small><a href="#calendar" title="Open calendar" aria-label="Open calendar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.500 3H4a1.500 1.500 0 0 0-1.500 1.500V12A1.500 1.500 0 0 0 4 13.500h7.500A1.500 1.500 0 0 0 13 12V9.500M9.500 2.500h4v4M13.300 2.700 7.500 8.500"/></svg></a></div>
     </div>
   </div>
 
@@ -274,6 +323,71 @@ footer nav { display: flex; gap: 24px; }
 </div>
 
 <main>
+  <section class="window" id="calendar">
+    <header>
+      <div>
+        <h2>Open it for the whole calendar</h2>
+        <p>All your calendars side by side, with search and any date you need.</p>
+      </div>
+      <div class="views" role="tablist" aria-label="Views of the calendar">
+        <button role="tab" id="day-tab" aria-controls="day" aria-selected="false" tabindex="-1">Day</button>
+        <button role="tab" id="week-tab" aria-controls="week" aria-selected="true">Week</button>
+        <button role="tab" id="month-tab" aria-controls="month" aria-selected="false" tabindex="-1">Month</button>
+        <button role="tab" id="agenda-view-tab" aria-controls="agenda-view" aria-selected="false" tabindex="-1">Agenda</button>
+      </div>
+    </header>
+    <div role="tabpanel" id="day" aria-labelledby="day-tab" hidden><picture>
+      <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/day-narrow-dark.webp" width="916" height="1396">
+      <source media="(max-width: 560px)" srcset="pictures/day-narrow-light.webp" width="916" height="1396">
+      <source media="(prefers-color-scheme: dark)" srcset="pictures/day-dark.webp">
+      <img src="pictures/day-light.webp" width="2356" height="1516" loading="lazy" alt="The calendar window with the events of one day, hour by hour">
+    </picture></div>
+    <div role="tabpanel" id="week" aria-labelledby="week-tab"><picture>
+      <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/week-narrow-dark.webp" width="916" height="1396">
+      <source media="(max-width: 560px)" srcset="pictures/week-narrow-light.webp" width="916" height="1396">
+      <source media="(prefers-color-scheme: dark)" srcset="pictures/week-dark.webp">
+      <img src="pictures/week-light.webp" width="2356" height="1516" loading="lazy" alt="The calendar window with a week of work, personal and family events in different colours">
+    </picture></div>
+    <div role="tabpanel" id="month" aria-labelledby="month-tab" hidden><picture>
+      <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/month-narrow-dark.webp" width="916" height="1396">
+      <source media="(max-width: 560px)" srcset="pictures/month-narrow-light.webp" width="916" height="1396">
+      <source media="(prefers-color-scheme: dark)" srcset="pictures/month-dark.webp">
+      <img src="pictures/month-light.webp" width="2356" height="1516" loading="lazy" alt="The calendar window with all events of a month">
+    </picture></div>
+    <div role="tabpanel" id="agenda-view" aria-labelledby="agenda-view-tab" hidden><picture>
+      <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/agenda-narrow-dark.webp" width="916" height="1396">
+      <source media="(max-width: 560px)" srcset="pictures/agenda-narrow-light.webp" width="916" height="1396">
+      <source media="(prefers-color-scheme: dark)" srcset="pictures/agenda-dark.webp">
+      <img src="pictures/agenda-light.webp" width="2356" height="1516" loading="lazy" alt="The calendar window with a list of today’s and the next days’ events, and a button to join a meeting">
+    </picture></div>
+  </section>
+
+  <section class="feature">
+    <div>
+      <h2>Move plans with the mouse</h2>
+      <p>Drag across a free time to add an event. Drag an event to move it, or pull its edge to make it longer.</p>
+      <p>If it repeats, you choose whether only this one moves or all of them. Undo takes it back.</p>
+    </div>
+    <picture><source srcset="pictures/move-dark.webp" media="(prefers-color-scheme: dark)"><img class="shot" src="pictures/move-light.webp" width="1357" height="1010" loading="lazy" alt="A weekly event was dragged to another day, and a menu asks: only this event, this and all following events, or all events" style="--focus: 82%"></picture>
+  </section>
+
+  <section class="feature">
+    <div>
+      <h2>See a calendar file before you add it</h2>
+      <p>Open an .ics file from an email or a website, and its events appear striped in your week. You see right away what they clash with.</p>
+      <p>Then choose the calendar, and which of the events to add.</p>
+    </div>
+    <picture><source srcset="pictures/file-dark.webp" media="(prefers-color-scheme: dark)"><img class="shot" src="pictures/file-light.webp" width="1428" height="1288" loading="lazy" alt="Five striped events of a ski course in a week, next to a list to choose the calendar and the events to add" style="--focus: 100%"></picture>
+  </section>
+
+  <section class="feature">
+    <div>
+      <h2>Join a meeting without searching for the link</h2>
+      <p>11cal finds the link of Zoom, Teams, Google Meet, Webex and other meetings in the event. One click joins, from the clock, the calendar or the reminder.</p>
+    </div>
+    <picture><source srcset="pictures/meeting-dark.webp" media="(prefers-color-scheme: dark)"><img class="shot" src="pictures/meeting-light.webp" width="1246" height="1060" loading="lazy" alt="The details of an event with time, place, reminder and notes, and a button to join it on Zoom" style="--focus: 45%"></picture>
+  </section>
+
   <section>
     <h2>Connect the calendars you already have</h2>
     <dl>
@@ -289,9 +403,7 @@ footer nav { display: flex; gap: 24px; }
   <section>
     <h2>What it does on your PC</h2>
     <div class="facts">
-      <div><h3>It reminds you</h3><p>At the times set in your calendar, a Windows notification lets you snooze, dismiss or join the online meeting.</p></div>
-      <div><h3>It opens into a full calendar</h3><p>A window shows a day, a week, a month or a list, with search and all your calendars side by side.</p></div>
-      <div><h3>You can plan in it</h3><p>Click a free time or type “Lunch Fri 12:30” to add an event, and drag it to move it. Calendar files from emails and websites open in it too.</p></div>
+      <div><h3>It reminds you</h3><p>At the times set in your calendar, a Windows notification lets you snooze or dismiss it.</p></div>
       <div><h3>Your passwords stay with you</h3><p>They are kept in the Windows Credential Manager and sent only to your calendar’s server. There is no 11cal account and no tracking.</p></div>
       <div><h3>Windows stays as it is</h3><p>Quit 11cal and the clock opens the original calendar again. <kbd>Win</kbd> + <kbd>N</kbd> opens it at any time, with focus sessions and notifications.</p></div>
       <div><h3>It keeps itself up to date</h3><p>New versions download in the background and install while the calendar is closed.</p></div>
@@ -325,6 +437,9 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 const daysBetween = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / 864e5);
 const at = (d, h, m = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);
 
+// What the visitor typed in. It is gone when the page is closed.
+const added = [];
+
 // Sample events around the visitor's own today, so the preview always looks current.
 function eventsOn(day) {
   const offset = daysBetween(new Date(), day), weekday = day.getDay(), list = [];
@@ -344,7 +459,7 @@ function eventsOn(day) {
     if (weekday === 0 && day.getDate() < 15) add(FAMILY, 'Lunch with grandparents', at(day, 12), at(day, 14));
     if (day.getDate() === 21) add(PRIVATE, 'Concert', at(day, 20), at(day, 22, 30));
   }
-  return list;
+  return list.concat(added.filter(e => daysBetween(e.day, day) === 0)).sort((a, b) => (a.from ?? 0) - (b.from ?? 0));
 }
 
 let selected = startOfDay(new Date()), shown = new Date(selected.getFullYear(), selected.getMonth(), 1);
@@ -403,6 +518,59 @@ function drawAgenda() {
   $('agenda').scrollTop = 0;
 }
 
+// "Lunch Fri 12:30": a day and a time anywhere in the text, the rest is the title.
+function read(text) {
+  const now = new Date(), names = [['today', 0], ['tomorrow', 1]];
+  for (let i = 1; i <= 7; i++) {
+    const day = addDays(now, i % 7);
+    for (const language of ['en', locale]) for (const weekday of ['long', 'short'])
+      names.push([new Intl.DateTimeFormat(language, { weekday }).format(day).toLowerCase().replace('.', ''), i % 7]);
+  }
+  let day, from, to;
+  text = text.replace(/(?:\bat\s+)?\b(\d{1,2})(?:[:.](\d{2})\s*([ap]m)?|\s*([ap]m))(?:\s*[-–]\s*(\d{1,2})[:.](\d{2}))?(?!\w)/i, (all, hour, minute = 0, half1, half2, hour2, minute2) => {
+    const half = (half1 ?? half2)?.toLowerCase();
+    if (half) hour = hour % 12 + (half === 'pm' ? 12 : 0);
+    if (hour > 23 || minute > 59) return all;
+    from = [+hour, +minute];
+    if (hour2 < 24 && minute2 < 60) to = [+hour2, +minute2];
+    return ' ';
+  });
+  text = text.replace(/(?:\bon\s+)?([\p{L}]+)\.?/giu, (all, word) => {
+    const found = day === undefined && names.find(n => n[0] === word.toLowerCase());
+    if (!found) return all;
+    day = found[1];
+    return ' ';
+  });
+  const title = text.replace(/\s+/g, ' ').trim();
+  if (!title) return null;
+  const date = addDays(day === undefined ? selected : now, day ?? 0);
+  if (!from) return { title, day: date, color: FAMILY };
+  const start = at(date, ...from);
+  let end = to ? at(date, ...to) : new Date(+start + 36e5);
+  if (end <= start) end = addDays(end, 1), end.setHours(...to);
+  return { title, day: date, color: FAMILY, from: start, to: end };
+}
+
+function showFound() {
+  const e = read($('text').value);
+  $('found').hidden = !e;
+  if (e) $('when').textContent = format({ weekday: 'long', day: 'numeric', month: 'long' }).format(e.day) + ', '
+    + (e.from ? `${clockText.format(e.from)} – ${clockText.format(e.to)}` : 'all day');
+}
+
+function addTyped(submit) {
+  submit.preventDefault();
+  const e = read($('text').value);
+  if (!e) return;
+  added.push(e);
+  selected = e.day;
+  shown = new Date(e.day.getFullYear(), e.day.getMonth(), 1);
+  $('text').value = '';
+  showFound();
+  drawMonth();
+  drawAgenda();
+}
+
 function goToToday() {
   selected = startOfDay(new Date());
   shown = new Date(selected.getFullYear(), selected.getMonth(), 1);
@@ -426,6 +594,27 @@ const turn = n => { shown = new Date(shown.getFullYear(), shown.getMonth() + n, 
 $('prev').onclick = () => turn(-1);
 $('next').onclick = () => turn(1);
 $('date').onclick = goToToday;
+$('text').oninput = showFound;
+$('quick').onsubmit = addTyped;
+
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function showView(tab) {
+  for (const other of tabs) {
+    other.setAttribute('aria-selected', other === tab);
+    other.tabIndex = other === tab ? 0 : -1;
+    $(other.getAttribute('aria-controls')).hidden = other !== tab;
+  }
+}
+tabs.forEach((tab, i) => {
+  tab.onclick = () => showView(tab);
+  tab.onkeydown = e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    const next = tabs[(i + step + tabs.length) % tabs.length];
+    showView(next);
+    next.focus();
+  };
+});
 $('date').textContent = format({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 $('synced').textContent = `Synced at ${clockText.format(new Date())}`;
 $('clock').onclick = () => toggle(!$('desktop').classList.contains('open'));
